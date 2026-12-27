@@ -1,0 +1,40 @@
+use system, files, messages, contacts, popups, ui
+
+var people = []
+var query = ""
+var problem = null
+var sent = files.exists("sent.json") ? json.parse(files.read("sent.json")) : []
+
+fn load() { try { people = contacts.list().filter(fn(p) => p.phones.length > 0); problem = null } catch e { problem = e.message } }
+
+fn write(name, phones) {
+    let i = phones.length == 1 ? 0 : popups.choose("Send to", phones)
+    if i == null { return }
+    let text = popups.prompt("Message to ${name}")
+    if !text { return }
+    try {
+        if messages.compose(phones[i], text) == "sent" {
+            sent.unshift({name, phone: phones[i], text, time: time.now()})
+            sent = sent.slice(0, 200)
+            files.write("sent.json", json.stringify(sent))
+        }
+    } catch e { popups.alert("Could not send", e.message) }
+}
+fn add() {
+    let name = popups.prompt("Name")
+    if !name { return }
+    let phone = popups.prompt("Phone number")
+    if !phone { return }
+    try { contacts.add(name, phone: phone); load() } catch e { popups.alert("Not added", e.message) }
+}
+load()
+
+ui.run(view() {
+    ui.screen("Messenger", large: true, search: query, onSearch: fn(v) { query = v }, actions: [{symbol: "person.badge.plus", title: "Add contact", action: add}]) {
+        if problem != null { ui.card { ui.text(problem, color: "orange") } }
+        if sent.length > 0 && !query { ui.section("Sent from here") { for i, m in sent.slice(0, 5) { ui.item(m.name, fn() { write(m.name, [m.phone]) }, key: "${i}", subtitle: m.text, value: time.clock(m.time)) } } }
+        let list = people.filter(fn(p) => p.name.lower().contains(query.lower()))
+        if list.length == 0 && problem == null { ui.empty("person.2", "No contacts") }
+        ui.section(list.length > 0 ? "Contacts" : null) { for p in list { ui.item(p.name, fn() { write(p.name, p.phones) }, key: p.id, subtitle: p.phones[0]) } }
+    }
+})

@@ -1,0 +1,182 @@
+use system, settings, files, fs, apps, installer, popups, ui
+
+let trash = "/Home/.Trash"
+var clip = null          // {path, cut} waiting to be pasted.
+var sort = files.exists("sort") ? files.read("sort") : "name"
+var hidden = false
+
+fn ext(name) => "." in name ? name.split(".").last.lower() : ""
+fn size(b) => b < 1024 ? "${b} bytes" : b < 1048576 ? "${(b / 1024).round()} KB" : "${(b / 1048576).round(1)} MB"
+fn look(f) {
+    if f.dir { return ["folder.fill", "blue"] }
+    return match ext(f.name) {
+        "jpg", "jpeg", "png", "heic", "gif", "webp" => ["photo", "green"]
+        "m4a", "mp3", "wav" => ["waveform", "pink"]
+        "mlx" => ["curlybraces", "purple"]
+        "mgapp" => ["shippingbox.fill", "orange"]
+        "json", "csv" => ["tablecells", "teal"]
+        _ => ["doc.text", "gray"]
+    }
+}
+
+// Every action reports its own problem, so one failure never looks like success.
+fn attempt(action) { try { action() } catch e { popups.alert("That did not work", e.message) } }
+
+fn openFile(f) {
+    if f.dir { openFolder(f.path); return }
+    match ext(f.name) {
+        "jpg", "jpeg", "png", "heic", "gif", "webp" => { ui.push(view() { Picture(f) }) }
+        "mlx" => { runOrEdit(f) }
+        "mgapp" => { attempt(fn() { let id = installer.install(f.path); if id != null { popups.toast("Installed") } }) }
+        "m4a", "mp3", "wav" => { popups.alert(f.name, "Audio files play in the app that recorded them.") }
+        _ => { editFile(f) }
+    }
+}
+
+fn runOrEdit(f) {
+    match popups.choose(f.name, ["Run", "Edit"]) {
+        0 => { attempt(fn() { apps.runFile(f.path) }) }
+        1 => { editFile(f) }
+    }
+}
+
+fn editFile(f) {
+    if f.size > 500000 { popups.alert("Too large to edit", "Files can open text up to 500 KB."); return }
+    var text = ""
+    try { text = fs.read(f.path) } catch e { popups.alert("Cannot open ${f.name}", "It is not a text file."); return }
+    var saved = text
+    let locked = f.path.startsWith("/System") || f.path.startsWith("/Apps")
+    ui.push(view() {
+        ui.screen(f.name, scroll: false, actions: locked ? [] : [{title: text == saved ? "Saved" : "Save", action: fn() { attempt(fn() { fs.write(f.path, text); saved = text }) }}]) {
+            if ext(f.name) in ["mlx", "json"] { ui.code(text, fn(v) { text = v }, readonly: locked, grow: true) } else { ui.editor(text, fn(v) { text = v }, readonly: locked, grow: true) }
+        }
+    })
+}
+
+view Picture(f) {
+    ui.screen(f.name, scroll: false, bg: "black") { ui.image(f.path, fit: "contain", grow: true) }
+}
+
+view Details(f) {
+    let i = fs.info(f.path)
+    ui.screen("Details") {
+        if i == null { ui.empty("questionmark.folder", "This file is gone") } else {
+            ui.section(i.name) {
+                ui.item("Where", value: i.path)
+                ui.item("Kind", value: i.dir ? "Folder" : ext(i.name).upper() + " file")
+                ui.item("Size", value: size(i.size))
+                ui.item("Created", value: "${time.date(i.created)} ${time.clock(i.created)}")
+                ui.item("Changed", value: "${time.date(i.modified)} ${time.clock(i.modified)}")
+                ui.item("Owner", value: i.owner)
+            }
+        }
+    }
+}
+
+fn newName(title, value = "") {
+    let n = popups.prompt(title, value: value)
+    return n?.trim() || null
+}
+
+fn menu(f) {
+    let act = fn(title, symbol, action, danger = false) => {title, symbol, danger, action: fn() { attempt(action) }}
+    if f.path.startsWith(trash + "/") {
+        return [act("Put back", "arrow.uturn.backward", fn() { popups.toast("Restored to ${fs.restore(f.path)}") }), act("Delete now", "trash", fn() { fs.remove(f.path) }, true)]
+    }
+    let list = [
+        act("Rename", "pencil", fn() {
+            let n = newName("Rename", f.name)
+            if n != null && n != f.name { fs.move(f.path, "${f.path}/../${n}") }
+        }),
+        act("Copy", "doc.on.doc", fn() { clip = {path: f.path, cut: false} }),
+        act("Cut", "scissors", fn() { clip = {path: f.path, cut: true} }),
+        act("Copy path", "link", fn() { system.copy(f.path); popups.toast("Path copied") }),
+        act("Details", "info.circle", fn() { ui.push(view() { Details(f) }) }),
+    ]
+    if !f.dir { list.push(act("Send to iOS", "square.and.arrow.up", fn() { fs.exportToIOS(f.path) })) }
+    list.push(act("Delete", "trash", fn() { fs.trash(f.path) }, true))
+    return list
+}
+
+fn paste(dir) {
+    attempt(fn() {
+        let to = fs.freeName(dir, clip.path.split("/").last)
+        if clip.cut { fs.move(clip.path, to); clip = null } else { fs.copy(clip.path, to) }
+    })
+}
+
+fn add(dir) {
+    match popups.choose("Add to this folder", ["New folder", "New text file", "New Mellorix file", "Import from iOS"]) {
+        0 => { let n = newName("New folder"); if n != null { attempt(fn() { fs.mkdir("${dir}/${n}") }) } }
+        1 => { create(dir, "Untitled.txt", "") }
+        2 => { create(dir, "untitled.mlx", "use ui\n\nui.run(view() {\n    ui.screen(\"Hello\") {\n        ui.text(\"Hello from Mellorix\")\n    }\n})\n") }
+        3 => { attempt(fn() { fs.importFromIOS(dir) }) }
+    }
+}
+fn create(dir, suggestion, content) {
+    let n = newName("File name", suggestion)
+    if n == null { return }
+    attempt(fn() {
+        if fs.exists("${dir}/${n}") { throw "There is already a file with that name" }
+        fs.write("${dir}/${n}", content)
+        editFile(fs.info("${dir}/${n}"))
+    })
+}
+
+fn openFolder(path) {
+    var query = ""
+    ui.push(view() {
+        var list = []
+        var problem = null
+        try { list = fs.list(path) } catch e { problem = e.message }
+        list = list.filter(fn(f) => (hidden || !f.name.startsWith(".") || path == trash) && f.name.lower().contains(query.lower()))
+        list = match sort {
+            "size" => list.sort(fn(f) => -f.size)
+            "date" => list.sort(fn(f) => -f.modified)
+            _ => list
+        }
+        list = list.filter(fn(f) => f.dir).concat(list.filter(fn(f) => !f.dir))
+        let writable = path.startsWith("/Home") || path.startsWith("/tmp") || path.startsWith("/Data/")
+        let actions = [{symbol: "arrow.up.arrow.down", title: "Sort", action: fn() {
+            let k = popups.choose("Sort by", ["Name", "Newest first", "Largest first", hidden ? "Hide hidden files" : "Show hidden files"])
+            if k == 3 { hidden = !hidden } else if k != null { sort = ["name", "date", "size"][k]; files.write("sort", sort) }
+        }}]
+        if path == trash { actions.push({symbol: "trash.slash", title: "Empty", action: fn() { if popups.confirm("Empty Trash?", "These files cannot be recovered.", ok: "Empty", danger: true) { fs.emptyTrash() } }}) } else if writable { actions.push({symbol: "plus", title: "Add", action: fn() { add(path) }}) }
+        ui.screen(path == trash ? "Trash" : path == "/" ? "Disk" : path.split("/").last, actions: actions, search: query, onSearch: fn(v) { query = v }) {
+            if clip != null && writable && path != trash {
+                ui.row(gap: 10) {
+                    ui.button("Paste ${clip.path.split("/").last}", fn() { paste(path) }, symbol: "doc.on.clipboard", kind: "tinted")
+                    ui.button("Cancel", fn() { clip = null }, kind: "plain")
+                }
+            }
+            if problem != null { ui.empty("lock.fill", "Cannot open this folder", problem) } else if list.length == 0 { ui.empty("folder", query ? "Nothing found" : "This folder is empty") } else {
+                ui.section(footer: "${list.length} item${list.length == 1 ? "" : "s"}") {
+                    for f in list {
+                        let l = look(f)
+                        ui.item(f.name, fn() { openFile(f) }, key: f.path, symbol: l[0], color: l[1], subtitle: f.dir ? null : "${size(f.size)} · ${time.date(f.modified)}", chevron: f.dir, menu: menu(f))
+                    }
+                }
+            }
+        }
+    })
+}
+
+ui.run(view() {
+    ui.screen("Files", large: true) {
+        ui.section("Home") {
+            for name, l in {Documents: ["doc.fill", "blue"], Downloads: ["arrow.down.circle.fill", "teal"], Photos: ["photo.fill", "green"], Recordings: ["waveform", "pink"], Scripts: ["curlybraces", "purple"]} {
+                ui.item(name, fn() { openFolder("/Home/" + name) }, symbol: l[0], color: l[1], chevron: true)
+            }
+        }
+        ui.section("Disk") {
+            ui.item("Everything", fn() { openFolder("/") }, symbol: "internaldrive.fill", color: "gray", chevron: true)
+            ui.item("Installed apps", fn() { openFolder("/Apps") }, symbol: "square.grid.2x2.fill", color: "indigo", chevron: true)
+            ui.item("Trash", fn() { openFolder(trash) }, symbol: "trash.fill", color: "gray", chevron: true, value: str(fs.list(trash).length))
+        }
+        ui.button("Import from iOS", fn() { attempt(fn() { let n = fs.importFromIOS("/Home/Downloads"); if n?.length { openFolder("/Home/Downloads") } }) }, symbol: "square.and.arrow.down", kind: "tinted")
+    }
+})
+
+fn goTo(a) { if a?.path { let i = fs.info(a.path); if i != null { openFile(i) } } }
+goTo(system.args())
+system.on("open", goTo)

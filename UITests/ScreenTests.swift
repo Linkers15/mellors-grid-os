@@ -1,0 +1,64 @@
+import XCTest
+
+/// Uses the app the way a person would and keeps a picture of every screen.
+final class ScreenTests: XCTestCase {
+    let app = XCUIApplication()
+
+    override func setUp() {
+        continueAfterFailure = false
+        app.launch()
+        let unlock = app.buttons["Unlock"]
+        XCTAssertTrue(unlock.waitForExistence(timeout: 60), "Grid OS did not start")
+        shot("Lock Screen")
+        unlock.tap()
+        XCTAssertTrue(icon("Settings").waitForExistence(timeout: 10))
+    }
+
+    private func icon(_ name: String) -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", name)).firstMatch }
+    private func shot(_ name: String) {
+        Thread.sleep(forTimeInterval: 0.8)
+        let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        a.name = name
+        a.lifetime = .keepAlways
+        add(a)
+    }
+    private func goHome() { app.descendants(matching: .any)["home-bar"].firstMatch.tap(); XCTAssertTrue(icon("Settings").waitForExistence(timeout: 5)) }
+
+    func testEveryPreinstalledAppOpens() {
+        shot("Home")
+        for (name, sees) in [("Settings", "Appearance"), ("Files", "Documents"), ("GridStore", "Browse"), ("Clock", "World Clock"), ("Notes", "No notes"), ("Photos", "No photos yet"), ("Browser", "Bookmarks")] {
+            icon(name).tap()
+            XCTAssertTrue(app.staticTexts[sees].waitForExistence(timeout: 10) || app.buttons[sees].exists, "\(name) did not open")
+            shot(name)
+            goHome()
+        }
+    }
+
+    func testDirectScriptWarnsFirst() {
+        icon("Files").tap()
+        app.staticTexts["Scripts"].tap()
+        app.staticTexts["hello.mlx"].tap()
+        app.buttons["Run"].tap()
+        let run = app.buttons["Run with these choices"]
+        XCTAssertTrue(run.waitForExistence(timeout: 10))
+        shot("Script warning")
+        run.tap()
+        app.buttons["Say hello"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Hello, world!"].waitForExistence(timeout: 5))
+        shot("Popup")
+    }
+
+    func testDeveloperModeAddsTerminal() {
+        icon("Settings").tap()
+        let row = app.staticTexts["Developer"]
+        for _ in 0..<6 where !row.isHittable { app.swipeUp() }
+        row.tap()
+        app.switches.firstMatch.tap()
+        goHome()
+        XCTAssertTrue(icon("Terminal").waitForExistence(timeout: 10))
+        icon("Terminal").tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Type help'")).firstMatch.waitForExistence(timeout: 10))
+        app.typeText("ps\n")
+        shot("Terminal")
+    }
+}

@@ -1,0 +1,226 @@
+use system, settings, files, notifications, popups, ui, gfx
+
+fn saved(name, fallback) { try { return json.parse(files.read(name)) } catch { return fallback } }
+fn store(name, value) { files.write(name, json.stringify(value)) }
+
+let zones = {"New York": "America/New_York", "Chicago": "America/Chicago", "Denver": "America/Denver", "Los Angeles": "America/Los_Angeles", "Honolulu": "Pacific/Honolulu", "Mexico City": "America/Mexico_City",
+    "Toronto": "America/Toronto", "São Paulo": "America/Sao_Paulo", "London": "Europe/London", "Paris": "Europe/Paris", "Berlin": "Europe/Berlin", "Madrid": "Europe/Madrid", "Athens": "Europe/Athens", "Cairo": "Africa/Cairo",
+    "Lagos": "Africa/Lagos", "Nairobi": "Africa/Nairobi", "Dubai": "Asia/Dubai", "Mumbai": "Asia/Kolkata", "Bangkok": "Asia/Bangkok", "Singapore": "Asia/Singapore", "Hong Kong": "Asia/Hong_Kong", "Seoul": "Asia/Seoul", "Tokyo": "Asia/Tokyo", "Sydney": "Australia/Sydney", "Auckland": "Pacific/Auckland"}
+let days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+
+var tab = "world"
+var cities = saved("cities.json", ["London", "New York", "Tokyo"])
+var alarms = saved("alarms.json", [])
+var watch = saved("watch.json", {started: null, saved: 0, laps: []})
+var timer = saved("timer.json", {ends: null, left: 0, length: 300000})
+
+fn two(n) => str(n).padStart(2, "0")
+fn hm(h, m) => settings.get("datetime.hour24") ? "${two(h)}:${two(m)}" : "${h % 12 == 0 ? 12 : h % 12}:${two(m)} ${h < 12 ? "AM" : "PM"}"
+
+// World clock
+
+view Face(size, p) {
+    gfx.canvas(size, size, key: "face", draw: fn(c) {
+        let r = size / 2
+        gfx.circle(r, r, r, "card")
+        for i in 0..60 {
+            let a = i * math.pi / 30
+            let inner = r * (i % 5 == 0 ? 0.86 : 0.92)
+            gfx.line(r + math.sin(a) * inner, r - math.cos(a) * inner, r + math.sin(a) * r * 0.95, r - math.cos(a) * r * 0.95, i % 5 == 0 ? "text" : "muted", width: i % 5 == 0 ? 2.5 : 1)
+        }
+        fn hand(turn, length, width, color) {
+            let a = turn * 2 * math.pi
+            gfx.line(r, r, r + math.sin(a) * r * length, r - math.cos(a) * r * length, color, width: width)
+        }
+        hand((p.hour % 12 + p.minute / 60) / 12, 0.5, 6, "text")
+        hand((p.minute + p.second / 60) / 60, 0.75, 4, "text")
+        hand(p.second / 60, 0.82, 1.5, "orange")
+        gfx.circle(r, r, 5, "orange")
+    })
+}
+
+view World() {
+    let now = time.now()
+    let here = time.parts(now)
+    ui.column(align: "center", gap: 12, width: "fill") {
+        Face(220, here)
+        ui.text(time.clock(now), size: 40, weight: "light")
+        ui.text(time.format(now, "EEEE, d MMMM yyyy"), color: "muted")
+    }
+    ui.section("Cities") {
+        for name in cities {
+            let there = time.parts(now, zones[name])
+            let gap = time.make(there.year, there.month, there.day, there.hour, there.minute) - time.make(here.year, here.month, here.day, here.hour, here.minute)
+            let hours = (gap / 3600000).round(1)
+            let when = there.day == here.day ? "Today" : gap > 0 ? "Tomorrow" : "Yesterday"
+            ui.item(name, key: name, subtitle: hours == 0 ? "${when}, same time" : "${when}, ${math.abs(hours)} h ${hours > 0 ? "ahead" : "behind"}", value: hm(there.hour, there.minute),
+                menu: [{title: "Remove", symbol: "trash", danger: true, action: fn() { cities.remove(name); store("cities.json", cities) }}])
+        }
+    }
+    ui.button("Add city", fn() {
+        let left = zones.keys().filter(fn(z) => !(z in cities)).sort()
+        let i = popups.choose("Add city", left)
+        if i != null { cities.push(left[i]); store("cities.json", cities) }
+    }, symbol: "plus", kind: "tinted")
+}
+
+// Alarms. Each one is a scheduled notification, so it goes off even when Grid OS is closed.
+
+fn nextTime(a, weekday) {
+    let p = time.parts(time.now())
+    for d in 0..=7 {
+        let t = time.make(p.year, p.month, p.day + d, a.hour, a.minute)
+        if t > time.now() && (weekday == null || time.parts(t).weekday == weekday + 1) { return t }
+    }
+    return null
+}
+fn arrange(a) {
+    for d in 0..=7 { notifications.cancel("alarm ${a.id} ${d}") }
+    if !a.on { return }
+    if a.days.length == 0 { a.at = nextTime(a, null); notifications.schedule(a.label || "Alarm", hm(a.hour, a.minute), a.at, id: "alarm ${a.id} 7") }
+    for d in a.days { notifications.schedule(a.label || "Alarm", hm(a.hour, a.minute), nextTime(a, d), id: "alarm ${a.id} ${d}", repeats: "weekly") }
+}
+fn saveAlarms() { store("alarms.json", alarms) }
+
+fn editAlarm(old) {
+    let p = time.parts(time.now())
+    var at = old == null ? time.make(p.year, p.month, p.day, 7, 0) : time.make(p.year, p.month, p.day, old.hour, old.minute)
+    let a = old?.copy() ?? {id: random.id().slice(0, 8), label: "", days: [], on: true}
+    a.days = a.days.copy()
+    ui.push(view() {
+        ui.screen(old == null ? "New alarm" : "Edit alarm", actions: [{title: "Save", action: fn() {
+            let t = time.parts(at)
+            a.hour = t.hour
+            a.minute = t.minute
+            a.on = true
+            try { arrange(a) } catch e { popups.alert("Alarm not set", e.message); return }
+            alarms = alarms.filter(fn(x) => x.id != a.id).concat([a]).sort(fn(x) => x.hour * 60 + x.minute)
+            saveAlarms()
+            ui.pop()
+        }}]) {
+            ui.date(at, fn(v) { at = v }, mode: "time", wheel: true)
+            ui.section("Repeat", footer: a.days.length == 0 ? "Goes off once." : null) {
+                ui.row(padding: 10, gap: 4) {
+                    for i, d in days { ui.button(d, fn() { if !a.days.remove(i) { a.days.push(i) } }, key: d, small: true, width: "fill", kind: i in a.days ? "filled" : "tinted") }
+                }
+            }
+            ui.section("Label") { ui.input(a.label, fn(v) { a.label = v }, placeholder: "Alarm") }
+            if old != null { ui.button("Delete alarm", fn() { a.on = false; arrange(a); alarms = alarms.filter(fn(x) => x.id != a.id); saveAlarms(); ui.pop() }, danger: true, kind: "tinted") }
+        }
+    })
+}
+
+view Alarms() {
+    if !settings.get("notifications.enabled") || !settings.get("notifications.forward") {
+        ui.card { ui.text("Alarms are silent while Grid OS is closed, because notifications or sending them to iOS is turned off in Settings.", color: "orange", size: 14) }
+    }
+    if alarms.length == 0 { ui.empty("alarm", "No alarms") } else {
+        ui.section {
+            for a in alarms {
+                // A one-time alarm turns itself off once it has rung.
+                if a.on && a.days.length == 0 && a.at < time.now() { a.on = false }
+                ui.item(hm(a.hour, a.minute), fn() { editAlarm(a) }, key: a.id, subtitle: [a.label || "Alarm", a.days.length == 7 ? "every day" : a.days.sort().map(fn(d) => days[d]).join(" ")].filter(fn(x) => x).join(", ")) {
+                    ui.toggle(a.on, fn(on) { a.on = on; arrange(a); saveAlarms() })
+                }
+            }
+        }
+    }
+    ui.button("Add alarm", fn() { editAlarm(null) }, symbol: "plus", kind: "tinted")
+}
+
+// Stopwatch
+
+fn elapsed() => watch.saved + (watch.started == null ? 0 : time.now() - watch.started)
+fn long(ms) {
+    let s = math.floor(ms / 1000)
+    let h = math.floor(s / 3600)
+    return (h > 0 ? "${h}:" : "") + "${two(math.floor(s / 60) % 60)}:${two(s % 60)}"
+}
+fn precise(ms) => "${long(ms)}.${two(math.floor(ms / 10) % 100)}"
+fn saveWatch() { store("watch.json", watch); pace() }
+
+view Stopwatch() {
+    let running = watch.started != null
+    ui.column(align: "center", width: "fill", gap: 24, padding: 30) {
+        ui.text(precise(elapsed()), size: 58, weight: "thin", mono: true)
+        ui.row(gap: 16) {
+            ui.button(running ? "Lap" : "Reset", fn() {
+                if running { watch.laps.unshift(elapsed()) } else { watch = {started: null, saved: 0, laps: []} }
+                saveWatch()
+            }, kind: "tinted", disabled: elapsed() == 0)
+            ui.button(running ? "Stop" : "Start", fn() {
+                if running { watch.saved = elapsed(); watch.started = null } else { watch.started = time.now() }
+                saveWatch()
+            }, danger: running)
+        }
+    }
+    if watch.laps.length > 0 {
+        ui.section("Laps") { for i, l in watch.laps { ui.item("Lap ${watch.laps.length - i}", key: "${watch.laps.length - i}", value: precise(l - (watch.laps[i + 1] ?? 0))) } }
+    }
+}
+
+// Timer
+
+fn left() => timer.ends == null ? timer.left : math.max(0, timer.ends - time.now())
+fn saveTimer() { store("timer.json", timer); pace() }
+fn startTimer(ms) {
+    timer.ends = time.now() + ms
+    timer.left = 0
+    notifications.schedule("Timer", "Time is up", timer.ends, id: "timer")
+    saveTimer()
+}
+
+view Timer() {
+    if timer.ends != null && timer.ends <= time.now() { timer.ends = null; timer.left = 0 }
+    let active = timer.ends != null || timer.left > 0
+    if active {
+        ui.column(align: "center", width: "fill", gap: 24, padding: 20) {
+            let part = left() / timer.length
+            ui.stack(width: 240, height: 240, align: "center") {
+                gfx.canvas(240, 240, draw: fn(c) {
+                    gfx.circle(120, 120, 112, "fill", stroke: 8)
+                    if part > 0 { gfx.arc(120, 120, 112, -90, -90 + 360 * math.min(1, part), "orange", stroke: 8) }
+                })
+                ui.text(long(left() + 999), size: 48, weight: "thin", mono: true)
+            }
+            ui.row(gap: 16) {
+                ui.button("Cancel", fn() { notifications.cancel("timer"); timer.ends = null; timer.left = 0; saveTimer() }, kind: "tinted")
+                if timer.ends == null { ui.button("Resume", fn() { startTimer(timer.left) }) } else {
+                    ui.button("Pause", fn() { timer.left = left(); timer.ends = null; notifications.cancel("timer"); saveTimer() })
+                }
+            }
+        }
+        return
+    }
+    ui.section("Length") {
+        for unit, ms in {Hours: 3600000, Minutes: 60000, Seconds: 1000} {
+            let limit = unit == "Hours" ? 24 : 60
+            let n = math.floor(timer.length / ms) % limit
+            ui.row(padding: 12, gap: 12, key: unit) {
+                ui.text(unit, width: 80)
+                ui.slider(n, fn(v) { timer.length += (v - n) * ms }, min: 0, max: limit - 1, step: 1)
+                ui.text(n, width: 30, align: "right", mono: true)
+            }
+        }
+    }
+    ui.row(gap: 8) { for m in [1, 5, 10, 25, 60] { ui.button("${m} min", fn() { timer.length = m * 60000 }, small: true, kind: "tinted", width: "fill") } }
+    ui.button("Start ${long(timer.length)}", fn() { startTimer(timer.length) }, disabled: timer.length <= 0)
+}
+
+// Redraws only as often as what is on screen needs.
+var ticking = null
+fn pace() {
+    system.cancel(ticking)
+    let rate = tab == "stopwatch" && watch.started != null ? 50 : tab == "world" || (tab == "timer" && timer.ends != null) ? 500 : 5000
+    ticking = system.every(rate, fn() {})
+}
+pace()
+
+ui.run(view() {
+    ui.column(grow: true, gap: 0) {
+        ui.screen({world: "World Clock", alarms: "Alarms", stopwatch: "Stopwatch", timer: "Timer"}[tab], large: true) {
+            match tab { "world" => World(), "alarms" => Alarms(), "stopwatch" => Stopwatch(), _ => Timer() }
+        }
+        ui.tabs(tab, [{value: "world", label: "World", symbol: "globe"}, {value: "alarms", label: "Alarms", symbol: "alarm.fill"}, {value: "stopwatch", label: "Stopwatch", symbol: "stopwatch.fill"}, {value: "timer", label: "Timer", symbol: "timer"}], fn(v) { tab = v; pace() })
+    }
+})

@@ -1,0 +1,91 @@
+use system, settings, files, photos, messages, popups, ui
+
+var list = photos.list()
+var favorites = files.exists("favorites.json") ? json.parse(files.read("favorites.json")) : []
+var tab = "all"
+var picked = null       // Paths chosen in selection mode, or null.
+
+fn refresh() { list = photos.list() }
+system.on("files", refresh)
+
+fn shown() => tab == "favorites" ? list.filter(fn(p) => p.path in favorites) : list
+fn favorite(p) {
+    if !favorites.remove(p.path) { favorites.push(p.path) }
+    files.write("favorites.json", json.stringify(favorites))
+}
+fn day(p) {
+    let today = time.date(time.now())
+    let d = time.date(p.created)
+    return d == today ? "Today" : d == time.date(time.now() - 86400000) ? "Yesterday" : d
+}
+fn attempt(action) { try { action() } catch e { popups.alert("That did not work", e.message) } }
+
+fn share(p) {
+    match popups.choose("Photo", ["Save to iPhone Photos", "Send in a message", "Use as wallpaper", "Details"]) {
+        0 => { attempt(fn() { photos.exportToIOS(p.path); popups.toast("Saved to iPhone Photos") }) }
+        1 => { attempt(fn() { messages.compose([], "", [p.path]) }) }
+        2 => { settings.set("appearance.wallpaperPhoto", p.path); settings.set("appearance.wallpaper", "photo"); popups.toast("Wallpaper set") }
+        3 => { popups.alert(p.name, "${time.date(p.created)} at ${time.clock(p.created)}\n${(p.size / 1024).round()} KB\n${p.path}") }
+    }
+}
+
+fn viewer(start) {
+    var i = start
+    return view() {
+        let all = shown()
+        if all.length == 0 { ui.screen("Photo") { ui.empty("photo", "No photos") }; return }
+        let at = i.clamp(0, all.length - 1)
+        let p = all[at]
+        ui.screen("${day(p)}, ${time.clock(p.created)}", scroll: false, bg: "black") {
+            ui.image(p.path, key: p.path, fit: "contain", grow: true, zoom: true, onSwipe: fn(way) { i = (at + (way == "left" ? 1 : -1)).clamp(0, all.length - 1) })
+            ui.row(padding: 14) {
+                ui.button("", fn() { share(p) }, symbol: "square.and.arrow.up", kind: "plain")
+                ui.spacer()
+                ui.button("", fn() { favorite(p) }, symbol: p.path in favorites ? "heart.fill" : "heart", kind: "plain")
+                ui.spacer()
+                ui.text("${at + 1} of ${all.length}", color: "muted")
+                ui.spacer()
+                ui.button("", fn() { photos.remove(p.path); refresh() }, symbol: "trash", kind: "plain")
+            }
+        }
+    }
+}
+
+fn tap(p, i) {
+    if picked == null { ui.push(viewer(i)) } else if !picked.remove(p.path) { picked.push(p.path) }
+}
+
+ui.run(view() {
+    let all = shown()
+    let columns = settings.get("photos.columns")
+    let actions = picked == null
+        ? [{symbol: "checkmark.circle", title: "Select", action: fn() { picked = [] }}, {symbol: "plus", title: "Import", action: fn() { attempt(photos.importFromIOS); refresh() }}]
+        : [{symbol: "trash", title: "Delete", action: fn() {
+              if picked.length > 0 && popups.confirm("Delete ${picked.length} photo${picked.length == 1 ? "" : "s"}?", ok: "Delete", danger: true) { for p in picked { photos.remove(p) }; picked = null; refresh() }
+          }}, {title: "Done", action: fn() { picked = null }}]
+    ui.screen(picked == null ? "Photos" : "${picked.length} selected", large: true, actions: actions) {
+        ui.picker(tab, [{value: "all", label: "All"}, {value: "favorites", label: "Favorites"}], fn(v) { tab = v }, style: "segments")
+        if all.length == 0 { ui.empty("photo.on.rectangle", tab == "all" ? "No photos yet" : "No favorites yet", tab == "all" ? "Take one with Camera, or import from your iPhone." : null) }
+        for d in all.map(day).unique() {
+            ui.column(gap: 6, key: d) {
+                ui.text(d, weight: "semibold")
+                ui.grid(columns, gap: 3) {
+                    for i, p in all {
+                        if day(p) == d {
+                            ui.stack(key: p.path, square: true, onTap: fn() { tap(p, i) }) {
+                                ui.image(p.path, fit: "cover", thumb: true, grow: true, opacity: picked != null && p.path in picked ? 0.5 : 1)
+                                if picked != null && p.path in picked { ui.icon("checkmark.circle.fill", size: 28, color: "accent") }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+})
+
+fn openArgs(a) {
+    if a?.path { let i = list.findIndex(fn(p) => p.path == a.path); if i >= 0 { tab = "all"; ui.push(viewer(i)) } }
+}
+openArgs(system.args())
+system.on("open", openArgs)

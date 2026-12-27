@@ -1,0 +1,335 @@
+use system, settings, apps, installer, notifications, mdm, popups, photos, fs, http, ui
+
+var schema = settings.schema()
+system.on("mdm", fn() { schema = settings.schema() })
+var query = ""
+
+fn size(bytes) {
+    if bytes < 1024 { return "${bytes} bytes" }
+    if bytes < 1048576 { return "${(bytes / 1024).round()} KB" }
+    if bytes < 1073741824 { return "${(bytes / 1048576).round(1)} MB" }
+    return "${(bytes / 1073741824).round(2)} GB"
+}
+
+// The right control for a setting, chosen from its kind.
+view Control(s) {
+    let value = settings.get(s.key)
+    let set = fn(v) { settings.set(s.key, v) }
+    if s.managed {
+        ui.item(s.title, subtitle: "Set by your organization", value: value is "bool" ? (value ? "On" : "Off") : str(value))
+    } else {
+        match s.kind {
+            "toggle" => ui.item(s.title, subtitle: s.note) { ui.toggle(value, set) }
+            "choice" => ui.item(s.title, subtitle: s.note) { ui.picker(value, s.options, set) }
+            "slider" => ui.column(gap: 4, padding: 12) {
+                ui.row {
+                    ui.text(s.title)
+                    ui.spacer()
+                    ui.text(value.round(2), color: "muted")
+                }
+                ui.slider(value, set, min: s.min, max: s.max, step: s.step)
+                if s.note { ui.text(s.note, size: 13, color: "muted") }
+            }
+            _ => ui.item(s.title, fn() {
+                let v = popups.prompt(s.title, s.note, value)
+                if v != null { set(v.trim()) }
+            }, subtitle: s.note, value: value || "None", chevron: true)
+        }
+    }
+}
+
+view Section(id) {
+    let info = schema.sections.find(fn(x) => x.id == id)
+    ui.screen(info.title) {
+        ui.section { for s in schema.settings { if s.section == id { Control(s) } } }
+        match id {
+            "appearance" => WallpaperExtras()
+            "lock" => PasscodeExtras()
+            "notifications" => NotificationExtras()
+            "apps" => AppExtras()
+            "storage" => StorageExtras()
+            "privacy" => PrivacyExtras()
+            "security" => SecurityExtras()
+            "developer" => DeveloperExtras()
+        }
+    }
+}
+
+fn openSection(id) { ui.push(view() { Section(id) }) }
+
+view WallpaperExtras() {
+    let list = photos.list().slice(0, 12)
+    if list.length > 0 {
+        ui.section("Use a photo as wallpaper") {
+            ui.grid(4, gap: 6, padding: 10) {
+                for p in list {
+                    ui.image(p.path, key: p.path, fit: "cover", height: 80, radius: 8, onTap: fn() {
+                        settings.set("appearance.wallpaperPhoto", p.path)
+                        settings.set("appearance.wallpaper", "photo")
+                    })
+                }
+            }
+        }
+    }
+}
+
+fn changePasscode(removing = false) {
+    let old = system.hasPasscode() ? popups.prompt("Current passcode", secure: true) : ""
+    if old == null { return }
+    var new = ""
+    if !removing {
+        new = popups.prompt("New passcode", "Use 4 to 12 digits.", secure: true)
+        if new == null || new == "" { return }
+        if popups.prompt("Type it again", secure: true) != new { popups.alert("The passcodes do not match"); return }
+    }
+    try {
+        system.setPasscode(old, new)
+        popups.toast(removing ? "Passcode removed" : "Passcode set")
+    } catch e { popups.alert("Passcode not changed", e.message) }
+}
+
+view PasscodeExtras() {
+    ui.section("Passcode") {
+        ui.item(system.hasPasscode() ? "Change passcode" : "Set a passcode", fn() { changePasscode() }, symbol: "key.fill", color: "gray", chevron: true)
+        if system.hasPasscode() { ui.item("Remove passcode", fn() { changePasscode(removing: true) }, danger: true) }
+        ui.item("Lock now", system.lock, symbol: "lock.fill", color: "blue")
+    }
+}
+
+view NotificationExtras() {
+    ui.section("Allow from") {
+        for a in apps.list() {
+            ui.item(a.name, app: a.id, key: a.id) { ui.toggle(!notifications.isMuted(a.id), fn(on) { notifications.mute(a.id, !on) }) }
+        }
+    }
+}
+
+view AppExtras() {
+    ui.section("Installed") {
+        for a in apps.list() {
+            ui.item(a.name, fn() { openApp(a.id) }, app: a.id, key: a.id, subtitle: a.system ? "Part of Grid OS" : "Version ${a.version}", value: size(a.size + a.dataSize), chevron: true)
+        }
+    }
+    ui.section("Running now") {
+        for p in apps.running() {
+            ui.item(p.name, key: "p${p.pid}", subtitle: p.runner == "kernel" ? "Kernel program" : "Process ${p.pid}") {
+                if p.runner != "kernel" && p.app != "grid.settings" { ui.button("Close", fn() { apps.kill(p.pid) }, kind: "tinted", danger: true) }
+            }
+        }
+    }
+}
+
+view PermissionPicker(app, p) {
+    if p.state == "system" { ui.item(p.title, subtitle: p.warning, value: "Allowed") } else {
+        ui.item(p.title, subtitle: p.warning, key: p.capability) {
+            ui.picker(p.state, [{value: "ask", label: "Ask"}, {value: "allow", label: "Allow"}, {value: "deny", label: "Don't allow"}], fn(v) {
+                settings.setPermission(app, p.capability, v == "ask" ? null : v == "allow")
+            })
+        }
+    }
+}
+
+view AppPage(id) {
+    let a = apps.list().find(fn(x) => x.id == id)
+    if a == null {
+        ui.screen("App") { ui.empty("questionmark.app", "This app is not installed") }
+        return
+    }
+    ui.screen(a.name) {
+        ui.section {
+            ui.row(gap: 14, padding: 14) {
+                ui.appIcon(id, size: 56)
+                ui.column(gap: 2) {
+                    ui.text(a.name, size: 20, weight: "semibold")
+                    ui.text("${a.author} · ${a.version}", color: "muted", size: 14)
+                    if a.summary { ui.text(a.summary, color: "muted", size: 14) }
+                }
+            }
+        }
+        let list = settings.permissions(id)
+        ui.section("May use", footer: list.length == 0 ? "This app uses no sensitive features." : null) { for p in list { PermissionPicker(id, p) } }
+        ui.section("Storage") {
+            ui.item("App", value: size(a.size))
+            ui.item("Data", value: size(a.dataSize))
+            ui.item("Clear data", fn() {
+                if popups.confirm("Clear data for ${a.name}?", "Everything saved in the app is deleted.", ok: "Clear", danger: true) { installer.clearData(id) }
+            }, danger: true)
+            if !a.system {
+                ui.item("Remove app", fn() {
+                    if popups.confirm("Remove ${a.name}?", ok: "Remove", danger: true) { installer.uninstall(id); ui.pop() }
+                }, danger: true)
+            }
+        }
+        ui.section { ui.item("App ID", value: a.id) }
+    }
+}
+fn openApp(id) { ui.push(view() { AppPage(id) }) }
+
+view StorageExtras() {
+    let s = system.storage()
+    ui.section("Used: ${size(s.used)} of ${size(s.quota)}") {
+        ui.column(padding: 14) { ui.progress(s.used / s.quota) }
+        for p in s.parts { ui.item(p.name, value: size(p.size)) }
+    }
+    ui.section {
+        ui.item("Empty Trash", fn() { if popups.confirm("Empty Trash?", "These files cannot be recovered.", ok: "Empty", danger: true) { fs.emptyTrash() } }, danger: true)
+        ui.item("Delete temporary files", fn() { system.clearTemp(); popups.toast("Temporary files deleted") }, danger: true)
+    }
+}
+
+view PrivacyExtras() {
+    ui.section { ui.item("Access log", fn() { ui.push(AuditPage) }, symbol: "list.bullet.rectangle", color: "blue", subtitle: "Which apps used sensitive features", chevron: true) }
+}
+view AuditPage() {
+    let list = system.audit()
+    ui.screen("Access log") {
+        if list.length == 0 { ui.empty("checkmark.shield", "Nothing recorded yet") } else {
+            ui.section { for i, e in list { ui.item(e.name, key: "${i}", subtitle: e.title, value: time.clock(e.time)) } }
+        }
+    }
+}
+
+view SecurityExtras() {
+    ui.section { ui.item("What programs can access", fn() { ui.push(AccessPage) }, symbol: "tablecells", color: "green", chevron: true) }
+}
+view AccessPage() {
+    let word = {allow: "Yes", ask: "Ask", deny: "No"}
+    let color = {allow: "green", ask: "orange", deny: "muted"}
+    ui.screen("Access levels") {
+        ui.text("Yes: always available. Ask: you are warned first and decide. No: never possible at that level.", size: 14, color: "muted")
+        for c in system.access() {
+            ui.section(c.title) {
+                ui.row(padding: 12) {
+                    for who, name in {kernel: "Kernel", system: "System", user: "User app", script: ".mlx file"} {
+                        ui.column(gap: 2, align: "center", width: "fill") {
+                            ui.text(name, size: 12, color: "muted")
+                            ui.text(word[c[who]], weight: "semibold", color: color[c[who]])
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+view DeveloperExtras() {
+    ui.section {
+        ui.item("System log", fn() { ui.push(LogPage) }, symbol: "doc.text", color: "gray", chevron: true)
+        ui.item("API reference", fn() { ui.push(DocsPage) }, symbol: "book.fill", color: "purple", chevron: true)
+    }
+}
+view LogPage() {
+    ui.screen("System log") {
+        for i, e in system.logs().slice(0, 200) {
+            ui.text("${time.format(e.time, "HH:mm:ss")} ${e.app}: ${e.text}", key: "${i}", mono: true, size: 12, color: e.level == "error" ? "red" : "text")
+        }
+    }
+}
+var docsQuery = ""
+view DocsPage() {
+    ui.screen("API reference", search: docsQuery, onSearch: fn(v) { docsQuery = v }) {
+        for d in apps.docs().filter(fn(d) => d.signature.lower().contains(docsQuery.lower())).slice(0, 80) {
+            ui.card(key: d.name) {
+                ui.text(d.signature, mono: true, size: 13, weight: "semibold")
+                ui.text(d.doc, size: 14)
+                if d.needs { ui.text("Needs ${d.needs}", size: 12, color: "muted") }
+            }
+        }
+    }
+}
+
+fn enroll() {
+    let how = popups.choose("Add a management profile", ["From a file in Documents", "From a web address"])
+    if how == null { return }
+    try {
+        var text = ""
+        if how == 0 {
+            let files = fs.list("/Home/Documents").filter(fn(f) => f.name.endsWith(".json"))
+            if files.length == 0 { popups.alert("No profiles found", "Put a .json profile in Documents first."); return }
+            let pick = popups.choose("Choose a profile", files.map(fn(f) => f.name))
+            if pick == null { return }
+            text = fs.read(files[pick].path)
+        } else {
+            let url = popups.prompt("Profile address", placeholder: "https://")
+            if !url { return }
+            let r = http.get(url)
+            if !r.ok { throw "The server answered ${r.status}" }
+            text = r.body
+        }
+        if mdm.enroll(text) { popups.toast("Management is on") }
+    } catch e { popups.alert("Profile not added", e.message) }
+}
+
+view ManagementPage() {
+    let s = mdm.status()
+    ui.screen("Device management") {
+        if s.managed {
+            ui.section(s.organization, footer: s.message) { for r in s.rules { ui.item(r) } }
+            ui.section {
+                if s.canSync { ui.item("Check for changes", fn() { popups.toast(mdm.sync() ? "Rules updated" : "Nothing has changed") }) }
+                ui.item("Remove management", fn() {
+                    let code = s.needsCode ? popups.prompt("Removal code", secure: true) : ""
+                    if code != null && popups.confirm("Remove management?", ok: "Remove", danger: true) { mdm.unenroll(code) }
+                }, danger: true)
+            }
+        } else {
+            ui.empty("building.2", "Not managed", "An organization can lock settings, block apps and control installs with a profile. This affects Grid OS only, not your iPhone.")
+            ui.button("Add a profile", enroll)
+        }
+    }
+}
+
+view AboutPage() {
+    let i = system.info()
+    ui.screen("About") {
+        ui.section {
+            ui.item("Name", fn() {
+                let n = popups.prompt("Device name", value: i.name)
+                if n?.trim() { settings.set("system.name", n.trim()) }
+            }, value: i.name, chevron: true)
+            ui.item("Grid OS version", value: i.version)
+            ui.item("Mellorix APIs", value: str(apps.docs().length) + " functions")
+            ui.item("Running on", value: "${i.model ?? ""} ${i.ios ?? ""}".trim())
+            ui.item("Up for", value: "${math.floor(i.uptime / 60000)} min")
+        }
+        ui.section {
+            ui.item("Restart Grid OS", system.restart)
+            ui.item("Reset all settings", fn() { if popups.confirm("Reset all settings?", "Your apps and files stay.", ok: "Reset", danger: true) { settings.reset() } }, danger: true)
+            ui.item("Erase everything", fn() {
+                if !popups.confirm("Erase Grid OS?", "All apps, files, photos and settings in Grid OS are deleted. Your iPhone is not affected.", ok: "Erase", danger: true) { return }
+                let code = system.hasPasscode() ? popups.prompt("Passcode", secure: true) : ""
+                if code != null { system.erase(code) }
+            }, danger: true)
+        }
+    }
+}
+
+ui.run(view() {
+    ui.screen("Settings", large: true, search: query, onSearch: fn(v) { query = v }) {
+        if query.trim() {
+            let q = query.trim().lower()
+            let hits = schema.settings.filter(fn(s) => s.title.lower().contains(q) || s.note.lower().contains(q))
+            if hits.length == 0 { ui.empty("magnifyingglass", "Nothing found") } else { ui.section { for s in hits { Control(s) } } }
+            return
+        }
+        ui.section {
+            ui.item(system.info().name, fn() { ui.push(AboutPage) }, subtitle: "About, restart, reset and erase", symbol: "iphone", color: "gray", chevron: true)
+            let m = mdm.status()
+            ui.item("Device management", fn() { ui.push(ManagementPage) }, symbol: "building.2.fill", color: "indigo", value: m.managed ? m.organization : "Off", chevron: true)
+        }
+        for group in [["appearance", "home", "lock", "status", "display", "accessibility"], ["notifications", "sound", "network", "web", "datetime", "camera"], ["apps", "store", "storage"], ["privacy", "security", "developer"]] {
+            ui.section {
+                for id in group {
+                    let s = schema.sections.find(fn(x) => x.id == id)
+                    ui.item(s.title, fn() { openSection(id) }, key: id, symbol: s.symbol, color: s.color, chevron: true)
+                }
+            }
+        }
+    }
+})
+
+fn goTo(a) {
+    if a?.app { ui.popToRoot(); openApp(a.app) } else if a?.section { ui.popToRoot(); openSection(a.section) }
+}
+goTo(system.args())
+system.on("open", goTo)

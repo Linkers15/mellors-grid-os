@@ -1,0 +1,9 @@
+.build/
+build/
+DerivedData/
+Payload/
+*.ipa
+.DS_Store
+xcuserdata/
+# Packed from SystemApps and Kernel by scripts/image.sh
+/System/

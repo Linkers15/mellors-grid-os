@@ -1,0 +1,17 @@
+use ui, http
+
+var fact = "Loading…"
+
+fn load() {
+    http.fetch("https://api.github.com/zen", {}, fn(reply, problem) {
+        fact = problem ?? reply.body
+    })
+}
+load()
+
+ui.run(view() {
+    ui.screen("APP_NAME") {
+        ui.card { ui.text(fact, size: 20) }
+        ui.button("Another", load)
+    }
+})

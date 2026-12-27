@@ -1,0 +1,36 @@
+// The first program to run. Prepares the disk, then starts the parts of Grid OS you can see.
+use system, settings, fs
+
+if settings.get("storage.clearTemp") {
+    for f in fs.list("/tmp") { fs.remove(f.path) }
+}
+fs.emptyTrash(all: false)
+
+let marker = "/System/Config/first-boot"
+if !fs.exists(marker) {
+    fs.write("/Home/Documents/Welcome.txt", """
+Welcome to Mellors Grid OS.
+
+Everything here runs on Mellorix: the Home Screen, every app, even the program that started the system. Files you save live on Grid OS's own disk, separate from iOS. Use Files to copy things in or out.
+
+Turn on Developer Mode in Settings > Developer to get Terminal and the Mellorix IDE.
+""")
+    fs.write("/Home/Scripts/hello.mlx", `// Tap this file in Files to run it. You will see a warning first, as with every .mlx file.
+use ui, popups
+
+var name = "world"
+
+ui.run(view() {
+    ui.screen("Hello") {
+        ui.section("Your name") {
+            ui.input(name, fn(v) { name = v }, placeholder: "Name")
+        }
+        ui.button("Say hello", fn() { popups.alert("Hello, ${name}!") })
+    }
+})
+`)
+    fs.write(marker, time.now())
+}
+
+for program in ["home", "panel", "lock"] { system.start(program) }
+system.log("Boot finished")

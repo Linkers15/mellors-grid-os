@@ -1,0 +1,96 @@
+use system, files, fs, home, messages, popups, ui
+
+var notes = []
+try { notes = json.parse(files.read("notes.json")) } catch { }
+var query = ""
+var folder = "All"
+var saving = null
+
+fn title(n) => n.text.trim().lines().first ?? "New note"
+fn preview(n) => n.text.trim().lines().slice(1).join(" ").slice(0, 120)
+fn save() {
+    files.write("notes.json", json.stringify(notes))
+    let top = notes.filter(fn(n) => n.pinned && !n.locked).first
+    if top == null { home.widget(null) } else { home.widget("Pinned note", title(top), "note.text") }
+}
+// Typing saves after a short pause instead of on every letter.
+fn saveSoon() { system.cancel(saving); saving = system.after(600, fn() { saving = null; save() }) }
+system.on("background", fn() { if saving != null { system.cancel(saving); saving = null; save() } })
+
+fn folders() => ["All"].concat(notes.map(fn(n) => n.folder ?? "").filter(fn(f) => f).unique().sort())
+
+fn create() {
+    let n = {id: random.id(), text: "", folder: folder == "All" ? null : folder, pinned: false, created: time.now(), changed: time.now()}
+    notes.unshift(n)
+    open(n)
+}
+fn remove(n) { notes.remove(n); save() }
+
+fn unlock(n) {
+    if n.locked == null { return true }
+    let code = popups.prompt("This note is locked", placeholder: "Password", secure: true)
+    if code == null { return false }
+    if codec.sha256(n.id + code) == n.locked { return true }
+    popups.alert("Wrong password")
+    return false
+}
+
+fn options(n) {
+    match popups.choose(title(n), [n.pinned ? "Unpin" : "Pin", "Move to folder", n.locked == null ? "Hide behind a password" : "Remove password", "Copy text", "Send in a message", "Save to Documents", "Delete"]) {
+        0 => { n.pinned = !n.pinned; save() }
+        1 => {
+            let f = popups.prompt("Folder", value: n.folder ?? "", placeholder: "Leave empty for none")
+            if f != null { n.folder = f.trim() || null; save() }
+        }
+        2 => {
+            if n.locked != null { n.locked = null; save(); return }
+            let code = popups.prompt("Choose a password", "Notes hides this note's text until the password is typed. The text is not encrypted.", secure: true)
+            if code { n.locked = codec.sha256(n.id + code); save() }
+        }
+        3 => { system.copy(n.text); popups.toast("Copied") }
+        4 => { try { messages.compose([], n.text) } catch e { popups.alert("Cannot send", e.message) } }
+        5 => {
+            let name = title(n).replace("/", "-").slice(0, 60)
+            let path = fs.freeName("/Home/Documents", name + ".txt")
+            fs.write(path, n.text)
+            popups.toast("Saved as ${path.split("/").last}")
+        }
+        6 => { if popups.confirm("Delete this note?", ok: "Delete", danger: true) { remove(n); ui.pop() } }
+    }
+}
+
+fn open(n) {
+    if !unlock(n) { return }
+    var reading = false
+    ui.push(view() {
+        let words = n.text.split(" ").map(fn(w) => w.lines()).flat().filter(fn(w) => w.trim()).length
+        ui.screen("", scroll: false, actions: [{symbol: reading ? "pencil" : "eye", title: "Preview", action: fn() { reading = !reading }}, {symbol: "ellipsis.circle", title: "Options", action: fn() { options(n) }}]) {
+            if reading { ui.scroll(grow: true) { ui.markdown(n.text, padding: 16) } } else {
+                ui.editor(n.text, fn(v) { n.text = v; n.changed = time.now(); saveSoon() }, placeholder: "Start writing", grow: true, focus: n.text == "")
+            }
+            ui.text("${words} word${words == 1 ? "" : "s"} · changed ${time.date(n.changed)} ${time.clock(n.changed)}", size: 12, color: "muted", padding: 8)
+        }
+    })
+}
+
+view Row(n) {
+    ui.item(title(n), fn() { open(n) }, key: n.id, symbol: n.locked == null ? null : "lock.fill", color: "gray", subtitle: "${time.date(n.changed)}  ${n.locked == null ? preview(n) : "Locked"}",
+        menu: [{title: n.pinned ? "Unpin" : "Pin", symbol: "pin", action: fn() { n.pinned = !n.pinned; save() }}, {title: "Delete", symbol: "trash", danger: true, action: fn() { if popups.confirm("Delete this note?", ok: "Delete", danger: true) { remove(n) } }}])
+}
+
+ui.run(view() {
+    ui.screen("Notes", large: true, search: query, onSearch: fn(v) { query = v }, actions: [{symbol: "square.and.pencil", title: "New note", action: create}]) {
+        // Notes that were opened and never written in tidy themselves away.
+        notes = notes.filter(fn(n) => n.text.trim() || time.now() - n.changed < 60000)
+        let all = folders()
+        if !(folder in all) { folder = "All" }
+        if all.length > 1 { ui.scroll(horizontal: true) { ui.row(gap: 8) { for f in all { ui.button(f, fn() { folder = f }, key: f, small: true, kind: f == folder ? "filled" : "tinted") } } } }
+        let q = query.lower()
+        let list = notes.filter(fn(n) => (folder == "All" || n.folder == folder) && (q == "" || title(n).lower().contains(q) || (n.locked == null && n.text.lower().contains(q)))).sort(fn(n) => -n.changed)
+        let pinned = list.filter(fn(n) => n.pinned)
+        let rest = list.filter(fn(n) => !n.pinned)
+        if list.length == 0 { ui.empty("note.text", q ? "Nothing found" : "No notes", q ? null : "Tap the pencil to write one.") }
+        if pinned.length > 0 { ui.section("Pinned") { for n in pinned { Row(n) } } }
+        if rest.length > 0 { ui.section(pinned.length > 0 ? "Notes" : null) { for n in rest { Row(n) } } }
+    }
+})

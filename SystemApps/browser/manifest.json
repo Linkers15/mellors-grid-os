@@ -1,0 +1,5 @@
+{
+  "id": "grid.browser", "name": "Browser", "version": "1.0.0", "author": "Mellors", "summary": "Browse the web with WebKit.",
+  "icon": {"symbol": "safari.fill", "colors": ["#38D0F5", "#0A6CFF"]},
+  "permissions": ["web.view", "system.clipboard", "settings.write"], "opens": ["html"]
+}

@@ -1,0 +1,5 @@
+{
+  "id": "mellors.calculator", "name": "Calculator", "version": "1.0.0", "author": "Mellors", "summary": "A calculator with history.", "category": "Utilities",
+  "description": "Adds, subtracts, multiplies and divides. Tap a past result to use it again.",
+  "icon": {"symbol": "plus.forwardslash.minus", "colors": ["#FF9F0A", "#E85D04"]}, "permissions": []
+}

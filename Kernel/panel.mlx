@@ -1,0 +1,70 @@
+// Notification Center and quick controls, opened by swiping down from the status bar.
+use system, settings, notifications, apps, ui
+
+fn flip(key) { settings.set(key, !settings.get(key)); system.haptic("select") }
+
+view Quick(symbol, label, on, action) {
+    ui.column(gap: 6, align: "center", onTap: action) {
+        ui.stack(width: 54, height: 54, radius: 27, bg: on ? "accent" : "fill", align: "center") {
+            ui.icon(symbol, size: 21, color: on ? "white" : "text")
+        }
+        ui.text(label, size: 11, color: "muted", lines: 1)
+    }
+}
+
+view Panel() {
+    let list = notifications.all()
+    let dark = settings.get("appearance.theme") == "dark"
+    ui.scroll(grow: true) {
+        ui.column(gap: 18, padding: 18) {
+            ui.row {
+                ui.title("Controls")
+                ui.spacer()
+                ui.button("Done", system.closePanel, kind: "plain")
+            }
+            ui.grid(4, gap: 14) {
+                Quick("network", "Internet", settings.get("network.enabled"), fn() { flip("network.enabled") })
+                Quick("moon.fill", "Do Not Disturb", settings.get("notifications.dnd"), fn() { flip("notifications.dnd") })
+                Quick("circle.lefthalf.filled", "Dark", dark, fn() { settings.set("appearance.theme", dark ? "light" : "dark") })
+                Quick("lock.rotation", "Portrait", settings.get("display.orientation") == "portrait", fn() {
+                    settings.set("display.orientation", settings.get("display.orientation") == "portrait" ? "auto" : "portrait")
+                })
+                Quick("camera.fill", "Camera", false, fn() { system.closePanel(); apps.launch("grid.camera") })
+                Quick("gearshape.fill", "Settings", false, fn() { system.closePanel(); apps.launch("grid.settings") })
+                Quick("square.stack", "Open apps", false, fn() { system.closePanel(); apps.switcher() })
+                Quick("lock.fill", "Lock", false, fn() { system.closePanel(); system.lock() })
+            }
+            ui.card {
+                ui.row(gap: 12) {
+                    ui.icon("moon.haze", color: "muted")
+                    ui.slider(settings.get("display.dim"), fn(v) { settings.set("display.dim", v) }, min: 0, max: 0.8, step: 0.05)
+                }
+                ui.row(gap: 12) {
+                    ui.icon("sunset", color: "orange")
+                    ui.slider(settings.get("display.warmth"), fn(v) { settings.set("display.warmth", v) }, min: 0, max: 1, step: 0.05)
+                }
+            }
+            ui.row {
+                ui.title("Notifications")
+                ui.spacer()
+                if list.length > 0 { ui.button("Clear all", fn() { notifications.clear() }, kind: "plain") }
+            }
+            if list.length == 0 { ui.empty("bell.slash", "No notifications") }
+            for n in list {
+                ui.card(key: n.id, onTap: fn() { notifications.clear(null, n.id); system.closePanel(); if n.app.contains("script.") == false { apps.launch(n.app) } },
+                    menu: [{title: "Clear", symbol: "xmark", action: fn() { notifications.clear(null, n.id) }}, {title: "Turn off for ${n.appName}", symbol: "bell.slash", action: fn() { notifications.mute(n.app, true); notifications.clear(n.app) }}]) {
+                    ui.row(gap: 8) {
+                        ui.appIcon(n.app, size: 20)
+                        ui.text(n.appName, size: 13, color: "muted")
+                        ui.spacer()
+                        ui.text(time.clock(n.time), size: 13, color: "muted")
+                    }
+                    ui.text(n.title, weight: "semibold")
+                    if n.body { ui.text(n.body, size: 14, color: "muted") }
+                }
+            }
+        }
+    }
+}
+
+ui.run(Panel)

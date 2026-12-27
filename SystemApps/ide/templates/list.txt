@@ -1,0 +1,28 @@
+use ui, files
+
+// Files here are private to this app and need no permission.
+var items = files.exists("items.json") ? json.parse(files.read("items.json")) : []
+var text = ""
+
+fn save() { files.write("items.json", json.stringify(items)) }
+fn add() {
+    if !text.trim() { return }
+    items.push({text: text.trim(), done: false})
+    text = ""
+    save()
+}
+
+ui.run(view() {
+    ui.screen("APP_NAME") {
+        ui.row(gap: 8) {
+            ui.input(text, fn(v) { text = v }, placeholder: "Add something", onSubmit: add)
+            ui.button("Add", add)
+        }
+        ui.section {
+            for i, item in items {
+                ui.item(item.text, fn() { item.done = !item.done; save() }, key: "${i}", symbol: item.done ? "checkmark.circle.fill" : "circle",
+                    menu: [{title: "Delete", symbol: "trash", danger: true, action: fn() { items.removeAt(i); save() }}])
+            }
+        }
+    }
+})

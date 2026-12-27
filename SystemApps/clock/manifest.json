@@ -1,0 +1,5 @@
+{
+  "id": "grid.clock", "name": "Clock", "version": "1.0.0", "author": "Mellors", "summary": "World clock, alarms, stopwatch and timers.",
+  "icon": {"symbol": "clock.fill", "colors": ["#3A3A3C", "#000000"]},
+  "permissions": ["notifications.post"]
+}

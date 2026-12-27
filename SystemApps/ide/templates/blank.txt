@@ -1,0 +1,10 @@
+use ui
+
+var count = 0
+
+ui.run(view() {
+    ui.screen("APP_NAME") {
+        ui.text("Tapped ${count} times")
+        ui.button("Tap me", fn() { count += 1 })
+    }
+})

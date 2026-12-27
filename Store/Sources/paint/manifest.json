@@ -1,0 +1,5 @@
+{
+  "id": "mellors.paint", "name": "Paint", "version": "1.0.0", "author": "Mellors", "summary": "Draw with your finger.", "category": "Creativity",
+  "description": "Pick a color and a brush and draw. Your picture is kept until you clear it.",
+  "icon": {"symbol": "paintbrush.pointed.fill", "colors": ["#FF6AD5", "#8C52FF"]}, "permissions": []
+}

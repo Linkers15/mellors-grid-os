@@ -1,0 +1,5 @@
+{
+  "id": "mellors.messenger", "name": "Messenger", "version": "1.0.0", "author": "Mellors", "summary": "Text people from your contacts.", "category": "Social",
+  "description": "Pick a contact, write, and send with the iPhone message sheet. iPhone chooses iMessage, RCS, MMS or SMS. Apps cannot read replies, so those stay in Messages.",
+  "icon": {"symbol": "message.fill", "colors": ["#34E66A", "#0FA53B"]}, "permissions": ["messages.compose", "contacts.read", "contacts.write"]
+}

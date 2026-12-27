@@ -1,0 +1,70 @@
+use system, files, http, home, popups, ui
+
+var city = files.exists("city.json") ? json.parse(files.read("city.json")) : null
+var data = null
+var problem = null
+var fahrenheit = files.exists("fahrenheit")
+
+fn describe(code) => match code {
+    0 => ["Clear", "sun.max.fill", "yellow"]
+    1, 2 => ["Partly cloudy", "cloud.sun.fill", "yellow"]
+    3 => ["Cloudy", "cloud.fill", "gray"]
+    45, 48 => ["Fog", "cloud.fog.fill", "gray"]
+    51..=67, 80..=82 => ["Rain", "cloud.rain.fill", "blue"]
+    71..=77, 85, 86 => ["Snow", "snowflake", "teal"]
+    95..=99 => ["Thunderstorm", "cloud.bolt.rain.fill", "purple"]
+    _ => ["Unknown", "questionmark", "gray"]
+}
+fn degrees(c) => "${(fahrenheit ? c * 9 / 5 + 32 : c).round()}°"
+
+fn load() {
+    if city == null { return }
+    problem = null
+    http.fetch("https://api.open-meteo.com/v1/forecast?latitude=${city.latitude}&longitude=${city.longitude}&current=temperature_2m,weather_code,wind_speed_10m,relative_humidity_2m&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto", {}, fn(r, e) {
+        if e != null || !r.ok { problem = e ?? "The weather service answered ${r.status}"; return }
+        data = json.parse(r.body)
+        home.widget(city.name, "${degrees(data.current.temperature_2m)} ${describe(data.current.weather_code)[0]}")
+    })
+}
+
+fn choose() {
+    let name = popups.prompt("City", placeholder: "Los Angeles")
+    if !name { return }
+    try {
+        let r = http.get("https://geocoding-api.open-meteo.com/v1/search?count=8&name=" + codec.url(name))
+        let list = json.parse(r.body).results ?? []
+        if list.length == 0 { popups.alert("No city called ${name}"); return }
+        let i = list.length == 1 ? 0 : popups.choose("Which one?", list.map(fn(c) => [c.name, c.admin1, c.country].filter(fn(x) => x).join(", ")))
+        if i == null { return }
+        city = {name: list[i].name, latitude: list[i].latitude, longitude: list[i].longitude}
+        files.write("city.json", json.stringify(city))
+        data = null
+        load()
+    } catch e { popups.alert("Could not look up that city", e.message) }
+}
+fn units() { fahrenheit = !fahrenheit; if fahrenheit { files.write("fahrenheit", "") } else { files.remove("fahrenheit") } }
+
+load()
+system.every(900000, load)
+
+ui.run(view() {
+    ui.screen(city?.name ?? "Weather", actions: [{title: fahrenheit ? "°F" : "°C", action: units}, {symbol: "magnifyingglass", title: "Change city", action: choose}]) {
+        if city == null { ui.empty("mappin.and.ellipse", "Choose a city"); ui.button("Find a city", choose); return }
+        if problem != null { ui.card { ui.text(problem, color: "orange"); ui.button("Try again", load, kind: "plain") } }
+        if data == null { if problem == null { ui.spinner() }; return }
+        let now = describe(data.current.weather_code)
+        ui.column(align: "center", width: "fill", gap: 6) {
+            ui.icon(now[1], size: 64, color: now[2])
+            ui.text(degrees(data.current.temperature_2m), size: 72, weight: "thin")
+            ui.text(now[0], size: 20)
+            ui.text("Wind ${data.current.wind_speed_10m} km/h · Humidity ${data.current.relative_humidity_2m}%", color: "muted")
+        }
+        ui.section("This week") {
+            for i, day in data.daily.time {
+                let p = day.split("-").map(fn(x) => num(x))
+                let d = describe(data.daily.weather_code[i])
+                ui.item(i == 0 ? "Today" : time.format(time.make(p[0], p[1], p[2], 12), "EEEE"), key: day, symbol: d[1], color: d[2], subtitle: d[0], value: "${degrees(data.daily.temperature_2m_min[i])}  ${degrees(data.daily.temperature_2m_max[i])}")
+            }
+        }
+    }
+})

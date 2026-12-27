@@ -1,0 +1,16 @@
+use ui, web
+
+let page = `
+<meta name="viewport" content="width=device-width">
+<body style="font: 20px system-ui; padding: 20px">
+<h1>Hello from HTML</h1>
+<button onclick="mellorix.send('tapped')">Tell Mellorix</button>
+`
+var message = "Nothing yet"
+
+ui.run(view() {
+    ui.screen("APP_NAME", scroll: false) {
+        web.view(html: page, grow: true, onMessage: fn(m) { message = m })
+        ui.text("The page says: ${message}", padding: 12)
+    }
+})

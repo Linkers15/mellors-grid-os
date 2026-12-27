@@ -1,0 +1,5 @@
+{
+  "id": "grid.photos", "name": "Photos", "version": "1.0.0", "author": "Mellors", "summary": "Your pictures in Grid OS.",
+  "icon": {"symbol": "photo.on.rectangle.angled", "colors": ["#FF9F0A", "#FF375F"]},
+  "permissions": ["photos.read", "photos.write", "settings.write", "messages.compose"], "opens": ["jpg", "jpeg", "png", "heic", "gif", "webp"]
+}

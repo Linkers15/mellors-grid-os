@@ -1,0 +1,38 @@
+use system, files, gfx, popups, ui
+
+let colors = ["#111111", "#FF3B30", "#FF9500", "#FFCC00", "#34C759", "#007AFF", "#AF52DE", "#FFFFFF"]
+var lines = files.exists("drawing.json") ? json.parse(files.read("drawing.json")) : []
+var redo = []
+var color = colors[5]
+var size = 6
+
+fn save() { files.write("drawing.json", json.stringify(lines)) }
+fn touch(e) {
+    if e.type == "down" { lines.push({color, size, points: [[e.x, e.y]]}); redo = []; return }
+    let line = lines.last
+    if line == null { return }
+    let p = line.points.last
+    if math.abs(p[0] - e.x) + math.abs(p[1] - e.y) > 1.5 { line.points.push([e.x, e.y]) }
+    if e.type == "up" { save() }
+}
+
+ui.run(view() {
+    ui.screen("Paint", scroll: false, actions: [
+        {symbol: "arrow.uturn.backward", title: "Undo", action: fn() { if lines.length > 0 { redo.push(lines.pop()); save() } }},
+        {symbol: "arrow.uturn.forward", title: "Redo", action: fn() { if redo.length > 0 { lines.push(redo.pop()); save() } }},
+        {symbol: "trash", title: "Clear", action: fn() { if popups.confirm("Clear the drawing?", ok: "Clear", danger: true) { lines = []; redo = []; save() } }},
+    ]) {
+        ui.column(grow: true, gap: 14, padding: 14, align: "center") {
+            gfx.canvas(360, 460, onTouch: touch, draw: fn(c) {
+                gfx.clear("#FAFAFA")
+                for l in lines {
+                    if l.points.length == 1 { gfx.circle(l.points[0][0], l.points[0][1], l.size / 2, l.color) } else { gfx.path(l.points, l.color, stroke: l.size) }
+                }
+            })
+            ui.row(gap: 8) {
+                for c in colors { ui.stack(key: c, width: 34, height: 34, radius: 17, bg: c, border: c == color ? "accent" : "gray", onTap: fn() { color = c }) {} }
+            }
+            ui.row(gap: 12) { ui.text("Brush"); ui.slider(size, fn(v) { size = v }, min: 1, max: 40, step: 1); ui.text(size, width: 28, mono: true) }
+        }
+    }
+})

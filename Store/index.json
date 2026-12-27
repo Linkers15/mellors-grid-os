@@ -1,0 +1,157 @@
+{
+  "apps": [
+    {
+      "author": "Mellors",
+      "category": "Utilities",
+      "description": "Adds, subtracts, multiplies and divides. Tap a past result to use it again.",
+      "developerOnly": false,
+      "entry": "main.mlx",
+      "icon": {
+        "colors": [
+          "#FF9F0A",
+          "#E85D04"
+        ],
+        "file": "",
+        "symbol": "plus.forwardslash.minus"
+      },
+      "id": "mellors.calculator",
+      "name": "Calculator",
+      "opens": [],
+      "path": "apps/mellors.calculator-1.0.0.mgapp",
+      "permissions": [],
+      "sha256": "252872593b812d74d58a173a06bd45645f4494f3e97d04c6c5f62089e11d0937",
+      "size": 3426,
+      "summary": "A calculator with history.",
+      "version": "1.0.0"
+    },
+    {
+      "author": "Mellors",
+      "category": "Social",
+      "description": "Pick a contact, write, and send with the iPhone message sheet. iPhone chooses iMessage, RCS, MMS or SMS. Apps cannot read replies, so those stay in Messages.",
+      "developerOnly": false,
+      "entry": "main.mlx",
+      "icon": {
+        "colors": [
+          "#34E66A",
+          "#0FA53B"
+        ],
+        "file": "",
+        "symbol": "message.fill"
+      },
+      "id": "mellors.messenger",
+      "name": "Messenger",
+      "opens": [],
+      "path": "apps/mellors.messenger-1.0.0.mgapp",
+      "permissions": [
+        "messages.compose",
+        "contacts.read",
+        "contacts.write"
+      ],
+      "sha256": "6550dfb99f211083e1d1f7ad75cce9661215b853f863718ea5a1890d78fbc3b0",
+      "size": 2593,
+      "summary": "Text people from your contacts.",
+      "version": "1.0.0"
+    },
+    {
+      "author": "Mellors",
+      "category": "Creativity",
+      "description": "Pick a color and a brush and draw. Your picture is kept until you clear it.",
+      "developerOnly": false,
+      "entry": "main.mlx",
+      "icon": {
+        "colors": [
+          "#FF6AD5",
+          "#8C52FF"
+        ],
+        "file": "",
+        "symbol": "paintbrush.pointed.fill"
+      },
+      "id": "mellors.paint",
+      "name": "Paint",
+      "opens": [],
+      "path": "apps/mellors.paint-1.0.0.mgapp",
+      "permissions": [],
+      "sha256": "1412e44d6ebd3548df36b060ec13026882cc3e8146360063ee3a700c8f8997a0",
+      "size": 2497,
+      "summary": "Draw with your finger.",
+      "version": "1.0.0"
+    },
+    {
+      "author": "Mellors",
+      "category": "Utilities",
+      "description": "Records with the microphone. Recordings stay inside this app.",
+      "developerOnly": false,
+      "entry": "main.mlx",
+      "icon": {
+        "colors": [
+          "#FF453A",
+          "#8E1B14"
+        ],
+        "file": "",
+        "symbol": "mic.fill"
+      },
+      "id": "mellors.recorder",
+      "name": "Recorder",
+      "opens": [],
+      "path": "apps/mellors.recorder-1.0.0.mgapp",
+      "permissions": [
+        "mic.record"
+      ],
+      "sha256": "ea48a651d41fc92710dc6fd8e70c57e4b029853d32805cbb01ab930c6e61745e",
+      "size": 2368,
+      "summary": "Record and play back sound.",
+      "version": "1.0.0"
+    },
+    {
+      "author": "Mellors",
+      "category": "Games",
+      "description": "The classic. Swipe on the board to turn. The snake speeds up as it grows.",
+      "developerOnly": false,
+      "entry": "main.mlx",
+      "icon": {
+        "colors": [
+          "#30D158",
+          "#0B6E2E"
+        ],
+        "file": "",
+        "symbol": "gamecontroller.fill"
+      },
+      "id": "mellors.snake",
+      "name": "Snake",
+      "opens": [],
+      "path": "apps/mellors.snake-1.0.0.mgapp",
+      "permissions": [],
+      "sha256": "ca823a5787e48add2a72c92bbc0323b3d85de233e90acfdaa9fea5c693facaaa",
+      "size": 3396,
+      "summary": "Swipe to steer. Eat. Do not bite yourself.",
+      "version": "1.0.0"
+    },
+    {
+      "author": "Mellors",
+      "category": "Weather",
+      "description": "Forecasts from **open-meteo.com**. No account and no location access: just type a city.",
+      "developerOnly": false,
+      "entry": "main.mlx",
+      "icon": {
+        "colors": [
+          "#4FACFE",
+          "#1B6DD1"
+        ],
+        "file": "",
+        "symbol": "cloud.sun.fill"
+      },
+      "id": "mellors.weather",
+      "name": "Weather",
+      "opens": [],
+      "path": "apps/mellors.weather-1.0.0.mgapp",
+      "permissions": [
+        "http.request"
+      ],
+      "sha256": "c22565c43ab19834dba232f3d616a8ecd32e5889b9d43514c0c44580a19ca8f3",
+      "size": 4275,
+      "summary": "Today and the week ahead, for any city.",
+      "version": "1.0.0"
+    }
+  ],
+  "format": 1
+}

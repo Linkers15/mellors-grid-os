@@ -1,0 +1,67 @@
+use system, files, ui
+
+var text = "0"
+var stored = null
+var pending = null
+var fresh = true
+var history = files.exists("history.json") ? json.parse(files.read("history.json")) : []
+
+fn show(n) => n is "number" && math.abs(n) < math.infinity ? str(n.round(10)) : "Error"
+fn compute(a, op, b) => match op { "+" => a + b, "−" => a - b, "×" => a * b, "÷" => b == 0 ? math.infinity : a / b }
+
+fn press(key) {
+    system.haptic("select")
+    if key.test("^\\d$") {
+        if fresh || text == "0" { text = key } else if text.length < 15 { text += key }
+        fresh = false
+        return
+    }
+    match key {
+        "." => { if fresh { text = "0."; fresh = false } else if !text.contains(".") { text += "." } }
+        "C" => { text = "0"; stored = null; pending = null; fresh = true }
+        "±" => { text = show(-num(text, 0)) }
+        "%" => { text = show(num(text, 0) / 100); fresh = true }
+        "=" => {
+            if pending == null { return }
+            let result = show(compute(stored, pending, num(text, 0)))
+            history.unshift({sum: "${show(stored)} ${pending} ${text}", result})
+            history = history.slice(0, 50)
+            files.write("history.json", json.stringify(history))
+            text = result
+            stored = null
+            pending = null
+            fresh = true
+        }
+        _ => {
+            if pending != null && !fresh { stored = compute(stored, pending, num(text, 0)); text = show(stored) } else { stored = num(text, 0) }
+            pending = key
+            fresh = true
+        }
+    }
+}
+
+view Key(k) {
+    let op = k in ["÷", "×", "−", "+", "="]
+    ui.stack(height: 70, radius: 35, width: "fill", bg: op ? (pending == k && fresh ? "white" : "orange") : k in ["C", "±", "%"] ? "gray" : "card", onTap: fn() { press(k) }) {
+        ui.text(k, size: 28, align: "center", color: op ? (pending == k && fresh ? "orange" : "white") : "text")
+    }
+}
+
+ui.run(view() {
+    ui.screen("Calculator", scroll: false, actions: [{symbol: "clock", title: "History", action: fn() { ui.push(History) }}]) {
+        ui.column(grow: true, padding: 16, gap: 12) {
+            ui.spacer()
+            ui.text(text, size: text.length > 9 ? 40 : 64, weight: "light", align: "right", width: "fill", lines: 1)
+            for line in [["C", "±", "%", "÷"], ["7", "8", "9", "×"], ["4", "5", "6", "−"], ["1", "2", "3", "+"], ["0", ".", "="]] {
+                ui.row(gap: 12) { for k in line { Key(k) } }
+            }
+        }
+    }
+})
+
+view History() {
+    ui.screen("History", actions: [{title: "Clear", action: fn() { history = []; files.write("history.json", "[]") }}]) {
+        if history.length == 0 { ui.empty("clock", "No history") }
+        ui.section { for i, h in history { ui.item(h.sum, fn() { text = h.result; fresh = true; ui.pop() }, key: "${i}", value: h.result) } }
+    }
+}

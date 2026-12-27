@@ -1,0 +1,38 @@
+use ui, gfx
+
+let width = 320
+let height = 440
+var paddle = width / 2
+var ball = {x: 160, y: 200, dx: 140, dy: 160}
+var score = 0
+var over = false
+
+fn restart() { ball = {x: 160, y: 200, dx: 140, dy: 160}; score = 0; over = false }
+
+fn step(dt) {
+    if over { return }
+    ball.x += ball.dx * dt
+    ball.y += ball.dy * dt
+    if ball.x < 8 || ball.x > width - 8 { ball.dx = -ball.dx; ball.x = ball.x.clamp(8, width - 8) }
+    if ball.y < 8 { ball.dy = math.abs(ball.dy) }
+    if ball.y > height - 28 && ball.dy > 0 && math.abs(ball.x - paddle) < 42 {
+        ball.dy = -math.abs(ball.dy) * 1.05
+        score += 1
+    }
+    if ball.y > height + 10 { over = true }
+}
+
+gfx.loop(60, step)
+
+ui.run(view() {
+    ui.screen("APP_NAME") {
+        ui.text("Score ${score}", size: 22, weight: "bold")
+        gfx.canvas(width, height, onTouch: fn(e) { paddle = e.x }, draw: fn(c) {
+            gfx.clear("#101020")
+            gfx.rect(paddle - 36, height - 20, 72, 10, "accent", radius: 5)
+            gfx.circle(ball.x, ball.y, 8, "white")
+            if over { gfx.text("Game over", width / 2, height / 2, "white", size: 30, align: "center") }
+        })
+        if over { ui.button("Play again", restart) }
+    }
+})

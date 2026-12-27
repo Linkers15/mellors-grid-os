@@ -1,0 +1,81 @@
+use system, files, gfx, ui
+
+let cells = 18
+let cell = 18
+var best = files.exists("best") ? num(files.read("best"), 0) : 0
+var body = []
+var way = [1, 0]
+var turns = []
+var food = [0, 0]
+var state = "ready"
+var clock = 0
+var from = null
+
+fn placeFood() {
+    while true {
+        food = [random.int(0, cells - 1), random.int(0, cells - 1)]
+        if !(food in body) { return }
+    }
+}
+fn start() {
+    body = [[6, 9], [5, 9], [4, 9]]
+    way = [1, 0]
+    turns = []
+    state = "playing"
+    placeFood()
+}
+fn turn(d) {
+    let last = turns.last ?? way
+    // Turning straight back would be instant defeat.
+    if d[0] != -last[0] || d[1] != -last[1] { turns.push(d) }
+}
+fn step(dt) {
+    if state != "playing" { return }
+    clock += dt
+    let pace = math.max(0.07, 0.18 - body.length * 0.003)
+    if clock < pace { return }
+    clock = 0
+    if turns.length > 0 { way = turns.shift() }
+    let head = [body[0][0] + way[0], body[0][1] + way[1]]
+    if head[0] < 0 || head[1] < 0 || head[0] >= cells || head[1] >= cells || head in body.slice(0, -1) {
+        state = "over"
+        system.haptic("error")
+        if body.length - 3 > best { best = body.length - 3; files.write("best", best) }
+        return
+    }
+    body.unshift(head)
+    if head == food { system.haptic("light"); placeFood() } else { body.pop() }
+}
+fn touch(e) {
+    if e.type == "down" { from = e; return }
+    if from == null { return }
+    let dx = e.x - from.x
+    let dy = e.y - from.y
+    if math.max(math.abs(dx), math.abs(dy)) < 18 { return }
+    turn(math.abs(dx) > math.abs(dy) ? [math.sign(dx), 0] : [0, math.sign(dy)])
+    from = null
+}
+
+start()
+state = "ready"
+gfx.loop(30, step)
+system.on("background", fn() { if state == "playing" { state = "paused" } })
+
+ui.run(view() {
+    ui.screen("Snake", scroll: false) {
+        ui.column(grow: true, gap: 16, padding: 16, align: "center") {
+            ui.row {
+                ui.text("Score ${body.length - 3}", size: 20, weight: "bold")
+                ui.spacer()
+                ui.text("Best ${best}", size: 20, color: "muted")
+            }
+            gfx.canvas(cells * cell, cells * cell, onTouch: touch, draw: fn(c) {
+                gfx.rect(0, 0, c.width, c.height, "#0D1B12", radius: 10)
+                gfx.circle(food[0] * cell + cell / 2, food[1] * cell + cell / 2, cell * 0.4, "red")
+                for i, p in body { gfx.rect(p[0] * cell + 1, p[1] * cell + 1, cell - 2, cell - 2, i == 0 ? "#7CFF9B" : "green", radius: 5) }
+                if state == "over" { gfx.text("Game over", c.width / 2, c.height / 2, "white", size: 34, weight: "bold", align: "center") }
+            })
+            if state != "playing" { ui.button({ready: "Play", over: "Play again", paused: "Resume"}[state], fn() { if state == "paused" { state = "playing" } else { start() } }) }
+        }
+    }
+})

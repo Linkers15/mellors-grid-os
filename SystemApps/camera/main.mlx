@@ -1,0 +1,65 @@
+use system, settings, files, camera, photos, apps, popups, ui
+
+var side = "back"
+var flash = "off"
+var countdown = 0       // Seconds to wait before a picture.
+var remaining = 0
+var busy = false
+var last = photos.list().first
+let flashSymbols = {off: "bolt.slash.fill", on: "bolt.fill", auto: "bolt.badge.automatic.fill"}
+
+fn capture() {
+    busy = true
+    ui.redraw()
+    try {
+        let shot = camera.take()
+        let path = photos.save(shot)
+        files.remove(shot.slice(files.path().length))
+        last = {path}
+    } catch e { popups.alert("No picture taken", e.message) }
+    busy = false
+}
+fn shutter() {
+    if busy || remaining > 0 { return }
+    if countdown == 0 { capture(); return }
+    remaining = countdown
+    count()
+}
+fn count() {
+    system.after(1000, fn() {
+        if remaining == 0 { return }
+        remaining -= 1
+        system.haptic("light")
+        if remaining == 0 { capture() } else { count() }
+    })
+}
+
+system.on("background", fn() { remaining = 0 })
+system.on("foreground", fn() { last = photos.list().first })
+
+ui.run(view() {
+    ui.column(grow: true, gap: 0, bg: "black") {
+        ui.row(padding: 14) {
+            ui.button("", fn() { flash = {off: "on", on: "auto", auto: "off"}[flash] }, symbol: flashSymbols[flash], kind: "plain", color: flash == "off" ? "white" : "yellow")
+            ui.spacer()
+            ui.button(countdown == 0 ? "" : "${countdown}s", fn() { countdown = {"0": 3, "3": 10, "10": 0}[countdown] }, symbol: "timer", kind: "plain", color: countdown == 0 ? "white" : "yellow")
+        }
+        ui.stack(grow: true) {
+            camera.view(side: side, flash: flash, grow: true)
+            if remaining > 0 { ui.text(remaining, size: 120, weight: "thin", color: "white") }
+        }
+        ui.row(padding: 24) {
+            ui.stack(width: 52, height: 52, radius: 10, bg: "#222222", onTap: fn() { apps.launch("grid.photos") }) {
+                if last != null { ui.image(last.path, fit: "cover", width: 52, height: 52, radius: 10) }
+            }
+            ui.spacer()
+            ui.stack(width: 74, height: 74, radius: 37, bg: "white", align: "center", onTap: shutter, opacity: busy ? 0.4 : 1) {
+                ui.stack(width: 62, height: 62, radius: 31, border: "black") {}
+            }
+            ui.spacer()
+            ui.stack(width: 52, height: 52, radius: 26, bg: "#222222", align: "center", onTap: fn() { side = side == "back" ? "front" : "back" }) {
+                ui.icon("arrow.triangle.2.circlepath.camera", size: 20, color: "white")
+            }
+        }
+    }
+})

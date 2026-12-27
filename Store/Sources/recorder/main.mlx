@@ -1,0 +1,32 @@
+use system, files, mic, popups, ui
+
+var recording = null
+var level = 0
+var names = files.exists("names.json") ? json.parse(files.read("names.json")) : {}
+
+fn all() => files.exists("recordings") ? files.list("recordings").sort(fn(f) => -f.created) : []
+fn clock(ms) { let s = math.floor(ms / 1000); return "${str(math.floor(s / 60)).padStart(2, "0")}:${str(s % 60).padStart(2, "0")}" }
+fn toggle() {
+    try {
+        if recording == null { mic.start(); recording = time.now() } else { recording = null; mic.stop() }
+    } catch e { recording = null; popups.alert("Recording problem", e.message) }
+}
+system.every(100, fn() { if recording != null { level = mic.level() } })
+
+ui.run(view() {
+    ui.screen("Recorder", large: true) {
+        ui.column(align: "center", gap: 14, width: "fill") {
+            ui.text(clock(recording == null ? 0 : time.now() - recording), size: 54, weight: "thin", mono: true)
+            ui.progress(recording == null ? 0 : level)
+            ui.button(recording == null ? "Record" : "Stop", toggle, symbol: recording == null ? "mic.fill" : "stop.fill", danger: true)
+        }
+        ui.section("Recordings") {
+            for f in all() {
+                ui.item(names[f.name] ?? "Recording", fn() { try { mic.play(files.path(f.path)) } catch e { popups.alert("Cannot play", e.message) } }, key: f.name, symbol: "play.fill", color: "red", subtitle: "${time.date(f.created)} ${time.clock(f.created)}", menu: [
+                    {title: "Rename", symbol: "pencil", action: fn() { let n = popups.prompt("Name", value: names[f.name] ?? ""); if n { names[f.name] = n; files.write("names.json", json.stringify(names)) } }},
+                    {title: "Delete", symbol: "trash", danger: true, action: fn() { files.remove(f.path) }},
+                ])
+            }
+        }
+    }
+})

@@ -1,0 +1,5 @@
+{
+  "id": "mellors.weather", "name": "Weather", "version": "1.0.0", "author": "Mellors", "summary": "Today and the week ahead, for any city.", "category": "Weather",
+  "description": "Forecasts from **open-meteo.com**. No account and no location access: just type a city.",
+  "icon": {"symbol": "cloud.sun.fill", "colors": ["#4FACFE", "#1B6DD1"]}, "permissions": ["http.request"]
+}

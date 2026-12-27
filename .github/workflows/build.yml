@@ -1,0 +1,78 @@
+name: Build IPA
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    name: Language and system tests
+    runs-on: ubuntu-latest
+    container: swift:6.0-noble
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test
+        run: |
+          swift build --build-tests
+          swift test --skip-build --parallel
+      - name: Check generated files
+        run: |
+          git config --global --add safe.directory "$PWD"
+          swift run --skip-build mlx store .
+          swift run --skip-build mlx docs .
+          git diff --exit-code || { echo "::error::Run scripts/generate.sh and commit the result"; exit 1; }
+
+  ipa:
+    name: IPA
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pack system apps
+        run: swift run mlx image . System
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild build -project MellorsGridOS.xcodeproj -scheme MellorsGridOS -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} GRIDSTORE_REPOSITORY=${{ github.repository }} CODE_SIGNING_ALLOWED=NO \
+            | tee build.log | grep -E '(error|warning):|BUILD' | sort -u
+      - name: Check the app
+        run: |
+          app=build/Build/Products/Release-iphoneos/MellorsGridOS.app
+          test -f "$app/System/boot.mlx"
+          test -f "$app/System/grid.settings.mgapp"
+          # Missing on some iOS versions, where linking it stops the app from launching.
+          if otool -L "$app/MellorsGridOS" | grep swiftWebKit; then exit 1; fi
+      - name: Package
+        run: |
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/MellorsGridOS.app Payload/
+          zip -qry MellorsGridOS.ipa Payload
+          ls -lh MellorsGridOS.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MellorsGridOS-ipa
+          path: MellorsGridOS.ipa
+          if-no-files-found: error
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" MellorsGridOS.ipa --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" MellorsGridOS.ipa --title "Mellors Grid OS ${GITHUB_REF_NAME#v}" --generate-notes
+          fi

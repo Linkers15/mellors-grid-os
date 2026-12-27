@@ -1,0 +1,93 @@
+// The Lock Screen. The kernel checks passcodes; this program only passes along what was typed.
+use system, settings, notifications, ui
+
+var entering = false
+var code = ""
+var message = ""
+var wait = 0
+
+fn reset() { entering = false; code = ""; message = ""; wait = system.lockState().wait }
+
+fn attempt() {
+    let r = system.unlock(code)
+    if r.ok { system.haptic("success"); reset(); return }
+    system.haptic("error")
+    code = ""
+    wait = r.wait
+    message = wait > 0 ? "" : "Wrong passcode"
+}
+
+fn begin() {
+    if system.lockState().passcode { entering = true } else { system.unlock("") }
+}
+
+view Key(label, action) {
+    ui.stack(width: 74, height: 74, radius: 37, glass: true, onTap: action, align: "center") {
+        ui.text(label, size: 30, color: "onWallpaper")
+    }
+}
+
+view Keypad() {
+    ui.column(gap: 18, align: "center") {
+        ui.text(wait > 0 ? "Try again in ${wait > 90 ? "${math.ceil(wait / 60)} minutes" : "${wait} seconds"}" : message || "Enter passcode", size: 18, color: "onWallpaper")
+        ui.text(code.length > 0 ? "●".repeat(code.length) : " ", size: 20, color: "onWallpaper")
+        for line in [["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"]] {
+            ui.row(gap: 24) { for d in line { Key(d, fn() { press(d) }) } }
+        }
+        ui.row(gap: 24) {
+            Key("⌫", fn() { code = code.slice(0, code.length - 1) })
+            Key("0", fn() { press("0") })
+            Key("OK", attempt)
+        }
+        ui.button("Cancel", reset, kind: "plain", color: "onWallpaper")
+    }
+}
+
+fn press(d) {
+    if wait > 0 || code.length >= 12 { return }
+    system.haptic("select")
+    message = ""
+    code += d
+}
+
+view Lock() {
+    let now = time.now()
+    ui.column(grow: true, gap: 16, align: "center", padding: 24) {
+        ui.spacer(40)
+        ui.icon("lock.fill", size: 18, color: "onWallpaper")
+        ui.text(time.clock(now), size: 76, weight: "thin", color: "onWallpaper")
+        if settings.get("lock.showDate") { ui.text(time.format(now, "EEEE, d MMMM"), size: 18, color: "onWallpaper") }
+        if settings.get("lock.message") { ui.text(settings.get("lock.message"), color: "onWallpaper", align: "center") }
+        if entering {
+            ui.spacer()
+            Keypad()
+            ui.spacer()
+        } else {
+            ui.scroll(grow: true) {
+                ui.column(gap: 8) {
+                    if settings.get("lock.showNotifications") {
+                        for n in notifications.all().slice(0, 6) {
+                            ui.card(glass: true, key: n.id) {
+                                ui.row(gap: 6) {
+                                    ui.appIcon(n.app, size: 18)
+                                    ui.text(n.appName, size: 12, color: "onWallpaper")
+                                    ui.spacer()
+                                    ui.text(time.clock(n.time), size: 12, color: "onWallpaper")
+                                }
+                                ui.text(n.title, weight: "semibold", color: "onWallpaper")
+                                if n.body { ui.text(n.body, size: 14, color: "onWallpaper", lines: 2) }
+                            }
+                        }
+                    }
+                }
+            }
+            ui.button("Unlock", begin, kind: "glass", symbol: "lock.open.fill")
+            ui.spacer(20)
+        }
+    }
+}
+
+system.on("lock", reset)
+system.every(1000, fn() { if wait > 0 { wait = system.lockState().wait } })
+reset()
+ui.run(Lock)

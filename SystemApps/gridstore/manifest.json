@@ -1,0 +1,5 @@
+{
+  "id": "grid.store", "name": "GridStore", "version": "1.0.0", "author": "Mellors", "summary": "Apps from the GitHub repository.",
+  "icon": {"symbol": "bag.fill", "colors": ["#22C1FF", "#3A5BFF"]},
+  "permissions": ["http.request", "installer.manage", "apps.manage", "settings.write", "settings.admin"]
+}

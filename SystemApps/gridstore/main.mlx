@@ -1,0 +1,130 @@
+use system, settings, files, http, installer, apps, popups, ui
+
+var catalog = null
+var problem = null
+var loading = false
+var query = ""
+var tab = "browse"
+var busy = null       // The app being installed.
+var category = "All"
+
+fn installed(id) => apps.list().find(fn(a) => a.id == id)
+fn state(a) {
+    let have = installed(a.id)
+    if have == null { return "Get" }
+    return installer.isNewer(a.version, have.version) ? "Update" : "Open"
+}
+fn updates() => (catalog ?? []).filter(fn(a) => state(a) == "Update")
+
+fn load() {
+    loading = true
+    problem = null
+    http.fetch(installer.storeURL("index.json"), {}, fn(r, failure) {
+        loading = false
+        if failure != null { problem = failure } else if !r.ok {
+            problem = r.status == 404 ? "The repository ${settings.get("store.repo")} has no Store/index.json on branch ${settings.get("store.branch")}. If the repository is private, make it public." : "GitHub answered ${r.status}"
+        } else {
+            try {
+                let found = json.parse(r.body)
+                if !(found.apps is "list") { throw "The catalog has no list of apps" }
+                catalog = found.apps.filter(fn(a) => a.id is "string" && a.path is "string" && a.version is "string")
+                files.write("catalog.json", json.stringify(catalog))
+            } catch e { problem = "The catalog is damaged: ${e.message}" }
+        }
+        // Without a connection the last catalog is still useful to look through.
+        if catalog == null && files.exists("catalog.json") { catalog = json.parse(files.read("catalog.json")) }
+        if problem == null && settings.get("store.autoUpdate") { for a in updates() { get(a, true) } }
+    })
+}
+
+fn get(a, update = false) {
+    if busy != null { return }
+    busy = a.id
+    ui.redraw()
+    try {
+        if installer.fromStore(a.path, a.sha256 ?? "", update) != null { system.haptic("success"); popups.toast("${a.name} is ready") }
+    } catch e { popups.alert("Could not install ${a.name}", e.message) }
+    busy = null
+}
+
+view Action(a) {
+    if busy == a.id { ui.spinner() } else {
+        let s = state(a)
+        ui.button(s, fn() { if s == "Open" { apps.launch(a.id) } else { get(a, s == "Update") } }, kind: s == "Open" ? "tinted" : "filled", small: true, disabled: busy != null)
+    }
+}
+
+view Badge(a, size) {
+    ui.stack(width: size, height: size, radius: size * 0.23, gradient: a.icon.colors?.length == 2 ? a.icon.colors : ["#5E5CE6", "#3634A3"], align: "center") {
+        ui.icon(a.icon.symbol || "app.fill", size: size * 0.5, color: "white")
+    }
+}
+
+view Row(a) {
+    ui.row(key: a.id, gap: 12, padding: 12, onTap: fn() { ui.push(view() { Page(a) }) }) {
+        Badge(a, 50)
+        ui.column(gap: 2) {
+            ui.text(a.name, weight: "semibold")
+            ui.text(a.summary, size: 13, color: "muted", lines: 2)
+        }
+        ui.spacer()
+        Action(a)
+    }
+}
+
+view Page(a) {
+    ui.screen(a.name) {
+        ui.row(gap: 16) {
+            Badge(a, 90)
+            ui.column(gap: 4) {
+                ui.text(a.name, size: 24, weight: "bold")
+                ui.text(a.author, color: "muted")
+                Action(a)
+            }
+        }
+        ui.markdown(a.description)
+        ui.section("May ask to use", footer: a.permissions.length == 0 ? "Nothing sensitive." : "You decide on each of these before the app first opens.") {
+            let access = system.access()
+            for p in a.permissions {
+                let c = access.find(fn(x) => x.capability == p)
+                ui.item(c?.title ?? p, key: p, subtitle: c?.warning)
+            }
+        }
+        ui.section("Information") {
+            ui.item("Version", value: a.version)
+            ui.item("Category", value: a.category)
+            ui.item("Size", value: "${math.ceil((a.size ?? 0) / 1024)} KB")
+            ui.item("Source", value: settings.get("store.repo"))
+        }
+        if installed(a.id) != null { ui.button("Remove", fn() { if popups.confirm("Remove ${a.name}?", "This also deletes its data.", ok: "Remove", danger: true) { installer.uninstall(a.id) } }, danger: true, kind: "tinted") }
+    }
+}
+
+view Browse() {
+    let kinds = ["All"].concat(catalog.map(fn(a) => a.category).unique().sort())
+    ui.scroll(horizontal: true) {
+        ui.row(gap: 8) { for k in kinds { ui.button(k, fn() { category = k }, key: k, kind: category == k ? "filled" : "tinted", small: true) } }
+    }
+    let q = query.trim().lower()
+    let list = catalog.filter(fn(a) => (category == "All" || a.category == category) && (a.name + " " + a.summary).lower().contains(q))
+    if list.length == 0 { ui.empty("magnifyingglass", "No apps found") } else { ui.section { for a in list { Row(a) } } }
+}
+
+view Updates() {
+    let list = updates()
+    if list.length == 0 { ui.empty("checkmark.circle", "Everything is up to date") } else {
+        ui.button("Update all", fn() { for a in list { get(a, true) } }, disabled: busy != null)
+        ui.section { for a in list { Row(a) } }
+    }
+}
+
+ui.run(view() {
+    ui.screen("GridStore", large: true, search: query, onSearch: fn(v) { query = v }, actions: [{symbol: "arrow.clockwise", title: "Refresh", action: load}]) {
+        ui.picker(tab, [{value: "browse", label: "Browse"}, {value: "updates", label: "Updates"}], fn(v) { tab = v }, style: "segments")
+        if problem != null { ui.card { ui.text(problem, color: "orange", size: 14); ui.button("Try again", load, kind: "plain") } }
+        if catalog == null {
+            if loading { ui.spinner() }
+        } else if tab == "browse" { Browse() } else { Updates() }
+    }
+})
+load()

@@ -1,0 +1,5 @@
+{
+  "id": "grid.camera", "name": "Camera", "version": "1.0.0", "author": "Mellors", "summary": "Take pictures.",
+  "icon": {"symbol": "camera.fill", "colors": ["#D7D7DC", "#8E8E93"]},
+  "permissions": ["camera.capture", "photos.read", "photos.write"]
+}

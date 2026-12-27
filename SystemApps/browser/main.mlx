@@ -1,0 +1,154 @@
+// A tabbed browser built on the web API.
+use system, settings, files, web, popups, ui
+
+fn saved(name, fallback) { try { return json.parse(files.read(name)) } catch { return fallback } }
+fn store(name, value) { files.write(name, json.stringify(value)) }
+
+var bookmarks = saved("bookmarks.json", [{title: "Wikipedia", url: "https://www.wikipedia.org"}, {title: "Hacker News", url: "https://news.ycombinator.com"}, {title: "GitHub", url: "https://github.com"}])
+var history = saved("history.json", [])
+var nextTab = 1
+var tabs = []
+var current = 0
+var typed = null        // Text in the address bar while it is being edited.
+
+fn start() => settings.get("web.home") ? web.address(settings.get("web.home")) : ""
+fn newTab(url = null) {
+    tabs.push({id: "tab${nextTab}", url: url ?? start(), title: "New tab", loading: false, progress: 0, back: false, forward: false})
+    nextTab += 1
+    current = tabs.length - 1
+    typed = null
+    keep()
+}
+fn closeTab(i) {
+    web.close(tabs.removeAt(i).id)
+    if tabs.length == 0 { newTab(); return }
+    if i < current || current >= tabs.length { current -= 1 }
+    keep()
+}
+fn keep() { if !settings.get("web.private") { store("tabs.json", tabs.map(fn(t) => t.shown ?? t.url)) } }
+
+fn go(text) {
+    typed = null
+    if !text.trim() { return }
+    let t = tabs[current]
+    let url = web.address(text)
+    let fresh = !t.url
+    t.shown = url
+    try { if fresh { t.url = url } else { web.load(t.id, url) } } catch e { popups.alert("Cannot open this page", e.message) }
+}
+
+fn changed(t, e) {
+    t.title = e.title || t.title
+    t.shown = e.url
+    t.loading = e.loading
+    t.progress = e.progress
+    t.back = e.canGoBack
+    t.forward = e.canGoForward
+    t.failure = e.error
+    if !e.loading && e.error == null && e.url && !settings.get("web.private") && history.first?.url != e.url {
+        history.unshift({title: t.title, url: e.url, time: time.now()})
+        history = history.slice(0, 500)
+        store("history.json", history)
+        keep()
+    }
+}
+
+view StartPage() {
+    ui.scroll(grow: true) {
+        ui.column(gap: 18, padding: 18) {
+            ui.title("Bookmarks")
+            ui.grid(4, gap: 14) {
+                for i, b in bookmarks {
+                    ui.column(key: b.url, gap: 6, align: "center", onTap: fn() { go(b.url) }, menu: [{title: "Remove", symbol: "trash", danger: true, action: fn() { bookmarks.removeAt(i); store("bookmarks.json", bookmarks) }}]) {
+                        ui.stack(width: 56, height: 56, radius: 14, bg: "card", align: "center") { ui.text(b.title.slice(0, 1).upper(), size: 24, weight: "bold", color: "accent") }
+                        ui.text(b.title, size: 12, lines: 1)
+                    }
+                }
+            }
+            if history.length > 0 {
+                ui.section("Recent") { for i, h in history.slice(0, 8) { ui.item(h.title || h.url, fn() { go(h.url) }, key: "${i}", subtitle: h.url) } }
+            }
+        }
+    }
+}
+
+view HistoryPage() {
+    ui.screen("History", actions: [{title: "Clear", action: fn() {
+        if popups.confirm("Clear history and site data?", "You will be signed out of websites.", ok: "Clear", danger: true) { history = []; store("history.json", []); web.clearData() }
+    }}]) {
+        if history.length == 0 { ui.empty("clock", "No history") } else {
+            ui.section { for i, h in history.slice(0, 200) { ui.item(h.title || h.url, fn() { ui.pop(); go(h.url) }, key: "${i}", subtitle: h.url, value: time.clock(h.time)) } }
+        }
+    }
+}
+
+view TabsPage() {
+    ui.screen("${tabs.length} tab${tabs.length == 1 ? "" : "s"}", actions: [{symbol: "plus", title: "New tab", action: fn() { newTab(); ui.pop() }}]) {
+        ui.section {
+            for i, t in tabs {
+                ui.item(t.title, fn() { current = i; ui.pop() }, key: t.id, subtitle: t.shown ?? t.url, symbol: i == current ? "checkmark.circle.fill" : "globe", color: i == current ? "accent" : "gray") {
+                    ui.button("", fn() { closeTab(i) }, symbol: "xmark", kind: "plain")
+                }
+            }
+        }
+    }
+}
+
+fn more() {
+    let t = tabs[current]
+    let url = t.shown ?? t.url
+    match popups.choose(t.title, ["Add bookmark", "Copy address", "Find on page", "Page source", "History", "Request ${settings.get("web.desktop") ? "mobile" : "desktop"} site"]) {
+        0 => { if url { bookmarks.push({title: t.title, url}); store("bookmarks.json", bookmarks); popups.toast("Bookmark added") } }
+        1 => { if url { system.copy(url); popups.toast("Address copied") } }
+        2 => {
+            let word = popups.prompt("Find on page")
+            if word && !web.find(t.id, word) { popups.toast("Not found") }
+        }
+        3 => { if url {
+            let html = web.eval(t.id, "document.documentElement.outerHTML")
+            ui.push(view() { ui.screen("Source", scroll: false) { ui.code(str(html).slice(0, 200000), readonly: true, grow: true) } })
+        } }
+        4 => { ui.push(HistoryPage) }
+        5 => { settings.set("web.desktop", !settings.get("web.desktop")); if url { web.go(t.id, "reload") } }
+    }
+}
+
+ui.run(view() {
+    let t = tabs[current]
+    let url = t.shown ?? t.url
+    ui.column(grow: true, gap: 0, bg: "bg") {
+        ui.row(gap: 8, padding: 8) {
+            ui.input(typed ?? url, fn(v) { typed = v }, placeholder: "Search or enter address", keyboard: "url", symbol: url.startsWith("https") ? "lock.fill" : "magnifyingglass", onSubmit: fn() { go(typed ?? url) })
+            if t.loading { ui.button("", fn() { web.go(t.id, "stop") }, symbol: "xmark", kind: "plain") } else if t.url { ui.button("", fn() { web.go(t.id, "reload") }, symbol: "arrow.clockwise", kind: "plain") }
+        }
+        if t.loading { ui.progress(t.progress) }
+        if t.failure { ui.card(margin: 12) { ui.text("This page did not load", weight: "semibold"); ui.text(t.failure, size: 14, color: "muted") } }
+        if t.url { web.view(t.url, id: t.id, key: t.id, grow: true, onChange: fn(e) { changed(t, e) }, onOpen: fn(u) { newTab(u) }) } else { StartPage() }
+        ui.divider()
+        ui.row(padding: 10) {
+            ui.button("", fn() { web.go(t.id, "back") }, symbol: "chevron.backward", kind: "plain", disabled: !t.back)
+            ui.spacer()
+            ui.button("", fn() { web.go(t.id, "forward") }, symbol: "chevron.forward", kind: "plain", disabled: !t.forward)
+            ui.spacer()
+            ui.button("", fn() { newTab() }, symbol: "plus", kind: "plain")
+            ui.spacer()
+            ui.button("${tabs.length}", fn() { ui.push(TabsPage) }, symbol: "square.on.square", kind: "plain")
+            ui.spacer()
+            ui.button("", more, symbol: "ellipsis.circle", kind: "plain")
+        }
+    }
+})
+
+fn openArgs(a) {
+    if a?.search { newTab(web.address(a.search)) } else if a?.url { newTab(web.address(a.url)) }
+}
+if !settings.get("web.private") { for u in saved("tabs.json", []) { newTab(u) } }
+openArgs(system.args())
+if tabs.length == 0 { newTab() }
+system.on("open", openArgs)
+system.on("back", fn() {
+    let t = tabs[current]
+    if ui.depth() > 1 || !t.back { return false }
+    web.go(t.id, "back")
+    return true
+})

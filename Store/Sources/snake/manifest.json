@@ -1,0 +1,5 @@
+{
+  "id": "mellors.snake", "name": "Snake", "version": "1.0.0", "author": "Mellors", "summary": "Swipe to steer. Eat. Do not bite yourself.", "category": "Games",
+  "description": "The classic. Swipe on the board to turn. The snake speeds up as it grows.",
+  "icon": {"symbol": "gamecontroller.fill", "colors": ["#30D158", "#0B6E2E"]}, "permissions": []
+}

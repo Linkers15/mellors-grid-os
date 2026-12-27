@@ -1,0 +1,187 @@
+use system, settings, files, fs, apps, installer, popups, ui
+
+let root = "/Home/Projects"
+if !fs.exists(root) { fs.mkdir(root) }
+
+let templates = {
+    "Blank app": [[], files.asset("templates/blank.txt")],
+    "Notes list": [[], files.asset("templates/list.txt")],
+    "Game": [[], files.asset("templates/game.txt")],
+    "Web page": [["web.view"], files.asset("templates/web.txt")],
+    "Internet data": [["http.request"], files.asset("templates/http.txt")],
+}
+
+fn attempt(action) { try { return action() } catch e { popups.alert("That did not work", e.message); return null } }
+
+fn create() {
+    let kinds = templates.keys().concat(["Single .mlx file"])
+    let k = popups.choose("New project", kinds)
+    if k == null { return }
+    let name = popups.prompt("Name", placeholder: "My App")?.trim()
+    if !name { return }
+    attempt(fn() {
+        if k == templates.size() {
+            let p = fs.freeName("/Home/Scripts", name.lower().replace(" ", "-") + ".mlx")
+            fs.write(p, "use ui\n\nui.run(view() {\n    ui.screen(\"${name}\") {\n        ui.text(\"Hello\")\n    }\n})\n")
+            edit(p, null)
+            return
+        }
+        let t = templates[kinds[k]]
+        let dir = "${root}/${name.replace("/", "-")}"
+        if fs.exists(dir) { throw "There is already a project called ${name}" }
+        let short = name.lower().matches("[a-z0-9]+").flat().join("") || "app"
+        fs.write("${dir}/manifest.json", json.stringify({id: "me.${short.matches("[a-z].*").first?.first ?? "app" + short}", name: name.slice(0, 40), version: "1.0.0", author: settings.get("system.name"), summary: "", icon: {symbol: "star.fill", colors: ["#5E5CE6", "#BF5AF2"]}, permissions: t[0]}, true))
+        fs.write("${dir}/main.mlx", t[1].replace("APP_NAME", name.replace("\"", "'")))
+        project(dir)
+    })
+}
+
+fn walk(dir, prefix = "") {
+    let all = []
+    for f in fs.list(dir) { if f.dir { for x in walk(f.path, prefix + f.name + "/") { all.push(x) } } else { all.push({name: prefix + f.name, path: f.path}) } }
+    return all
+}
+
+var output = []
+var running = null
+fn stop() { if running != null { apps.kill(running); running = null } }
+fn runCode(text, name) {
+    output = []
+    stop()
+    attempt(fn() {
+        running = apps.runSource(text, name, fn(l) { output.push({text: l}) }, fn(e) { running = null; output.push(e == null ? {text: "Finished", color: "muted"} : {text: e, color: "red"}) })
+    })
+}
+fn install(dir) {
+    attempt(fn() {
+        let id = installer.installFolder(dir)
+        if id != null { apps.launch(id) }
+    })
+}
+
+view Output() {
+    if output.length > 0 || running != null {
+        ui.divider()
+        ui.row(padding: 6) {
+            ui.text(running == null ? "Output" : "Running", size: 12, color: "muted")
+            ui.spacer()
+            if running != null { ui.button("Stop", stop, small: true, danger: true) }
+            ui.button("Hide", fn() { output = [] }, small: true, kind: "plain")
+        }
+        ui.scroll(height: 150, bottom: true) { ui.column(gap: 1, padding: 8) { for i, l in output.slice(-200) { ui.text(l.text || " ", key: "${i}", mono: true, size: 12, color: l.color ?? "text", select: true) } } }
+    }
+}
+
+// Opens a file. `dir` is its project, or null for a file on its own.
+fn edit(path, dir) {
+    let name = path.split("/").last
+    let code = name.endsWith(".mlx")
+    var text = attempt(fn() => fs.read(path))
+    if text == null { return }
+    var saved = text
+    var problem = code ? apps.check(text) : null
+    var checking = null
+    let save = fn() => attempt(fn() { fs.write(path, text); saved = text; return true })
+    let changed = fn(v) {
+        text = v
+        if code { system.cancel(checking); checking = system.after(500, fn() { problem = apps.check(text) }) }
+    }
+    let run = fn() {
+        if !save() { return }
+        if dir != null { install(dir) } else { runCode(text, name) }
+    }
+    ui.push(view() {
+        let actions = [{title: text == saved ? "Saved" : "Save", action: save}]
+        if code { actions.unshift({symbol: "book", title: "Help", action: fn() { ui.push(Help) }}); actions.push({symbol: "play.fill", title: "Run", action: run}) }
+        ui.screen(name, scroll: false, actions: actions) {
+            ui.code(text, changed, grow: true, errorLine: problem?.line, plain: !code)
+            if problem != null { ui.row(padding: 8, gap: 8, bg: "card") { ui.icon("exclamationmark.triangle.fill", color: "red", size: 14); ui.text("Line ${problem.line}: ${problem.message}", size: 13) } }
+            Output()
+        }
+    })
+    leaving = fn() {
+        // Asks before unsaved work is lost by going back.
+        if text == saved { return false }
+        match popups.choose("Save changes to ${name}?", ["Save", "Don't save", "Keep editing"]) {
+            0 => { return !save() }
+            1 => { return false }
+            _ => { return true }
+        }
+    }
+    leavingDepth = ui.depth()
+}
+var leaving = null
+var leavingDepth = 0
+system.on("back", fn() {
+    if leaving == null || ui.depth() != leavingDepth { return false }
+    if leaving() { return true }
+    leaving = null
+    stop()
+    output = []
+    return false
+})
+
+fn project(dir) {
+    ui.push(view() {
+        if !fs.exists(dir) { ui.screen("Project") { ui.empty("folder", "This project was removed") }; return }
+        let name = dir.split("/").last
+        ui.screen(name, actions: [{symbol: "play.fill", title: "Run", action: fn() { install(dir) }}]) {
+            ui.section("Files") {
+                for f in walk(dir) {
+                    ui.item(f.name, fn() { edit(f.path, dir) }, key: f.path, symbol: f.name.endsWith(".mlx") ? "curlybraces" : "doc.text", color: f.name.endsWith(".mlx") ? "purple" : "gray",
+                        menu: [{title: "Delete", symbol: "trash", danger: true, action: fn() { attempt(fn() { fs.trash(f.path) }) }}])
+                }
+                ui.item("Add file", fn() {
+                    let n = popups.prompt("File name", value: "part.mlx")?.trim()
+                    if n { attempt(fn() { if fs.exists("${dir}/${n}") { throw "That file already exists" }; fs.write("${dir}/${n}", "") }) }
+                }, symbol: "plus", color: "blue")
+            }
+            ui.section("Permissions this code needs", footer: "List these in manifest.json so people are asked before the app opens.") {
+                let used = {}
+                for f in walk(dir) { if f.name.endsWith(".mlx") { try { for c in apps.uses(fs.read(f.path)) { used[c.capability] = c } } catch { } } }
+                let list = used.values().filter(fn(c) => c.user != "allow")
+                if list.length == 0 { ui.item("Nothing sensitive") }
+                for c in list { ui.item(c.title, key: c.capability, subtitle: c.capability, value: c.user == "deny" ? "Not possible in an app" : "Asks first") }
+            }
+            ui.section {
+                ui.item("Install and open", fn() { install(dir) }, symbol: "play.fill", color: "green")
+                ui.item("Export .mgapp to Downloads", fn() {
+                    attempt(fn() {
+                        let m = json.parse(fs.read("${dir}/manifest.json"))
+                        let path = "/Home/Downloads/${m.id}-${m.version}.mgapp"
+                        let hash = installer.pack(dir, path)
+                        popups.alert("Package ready", "${path}\n\nSHA-256\n${hash}")
+                    })
+                }, symbol: "shippingbox.fill", color: "orange")
+                ui.item("Delete project", fn() { if popups.confirm("Move ${name} to Trash?", ok: "Delete", danger: true) { fs.trash(dir); ui.pop() } }, danger: true)
+            }
+        }
+    })
+}
+
+var search = ""
+view Help() {
+    ui.screen("API reference", search: search, onSearch: fn(v) { search = v }) {
+        for d in apps.docs().filter(fn(d) => (d.signature + d.doc).lower().contains(search.lower())).slice(0, 60) {
+            ui.card(key: d.name, onTap: fn() { popups.alert(d.signature, d.doc + (d.needs ? "\n\nNeeds ${d.needs}" : "")) }) {
+                ui.text(d.signature, mono: true, size: 13, weight: "semibold")
+                ui.text(d.doc, size: 13, color: "muted", lines: 2)
+            }
+        }
+    }
+}
+
+ui.run(view() {
+    ui.screen("Mellorix IDE", large: true, actions: [{symbol: "book", title: "Help", action: fn() { ui.push(Help) }}, {symbol: "plus", title: "New", action: create}]) {
+        let projects = fs.list(root).filter(fn(f) => f.dir)
+        if projects.length == 0 { ui.empty("curlybraces", "No projects yet", "Tap + to start from a template.") } else {
+            ui.section("Projects") { for p in projects { ui.item(p.name, fn() { project(p.path) }, key: p.path, symbol: "folder.fill", color: "purple", subtitle: "Changed ${time.date(p.modified)}", chevron: true) } }
+        }
+        let scripts = fs.list("/Home/Scripts").filter(fn(f) => f.name.endsWith(".mlx"))
+        if scripts.length > 0 { ui.section("Scripts") { for s in scripts { ui.item(s.name, fn() { edit(s.path, null) }, key: s.path, symbol: "curlybraces", color: "blue") } } }
+    }
+})
+
+fn openArgs(a) { if a?.path { edit(a.path, null) } }
+openArgs(system.args())
+system.on("open", openArgs)

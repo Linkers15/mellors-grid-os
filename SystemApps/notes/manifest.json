@@ -1,0 +1,5 @@
+{
+  "id": "grid.notes", "name": "Notes", "version": "1.0.0", "author": "Mellors", "summary": "Write things down.",
+  "icon": {"symbol": "note.text", "colors": ["#FFD60A", "#FF9F0A"]},
+  "permissions": ["system.clipboard", "messages.compose", "fs.read", "fs.write"]
+}

@@ -1,0 +1,5 @@
+{
+  "id": "mellors.recorder", "name": "Recorder", "version": "1.0.0", "author": "Mellors", "summary": "Record and play back sound.", "category": "Utilities",
+  "description": "Records with the microphone. Recordings stay inside this app.",
+  "icon": {"symbol": "mic.fill", "colors": ["#FF453A", "#8E1B14"]}, "permissions": ["mic.record"]
+}

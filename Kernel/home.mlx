@@ -1,0 +1,195 @@
+// The Home Screen.
+use system, settings, home, apps, installer, popups, mdm, ui
+
+let defaultDock = ["grid.browser", "grid.photos", "grid.camera", "grid.notes"]
+var list = []       // Installed apps.
+var order = []      // App IDs and folders ({folder, apps}) in the order shown.
+var dock = []
+var query = ""
+var open = null     // The folder being shown.
+
+fn app(id) => list.find(fn(a) => a.id == id)
+fn save() { home.set("order", order); home.set("dock", dock) }
+
+fn load() {
+    list = apps.list().filter(fn(a) => !a.blocked)
+    let ids = list.map(fn(a) => a.id)
+    dock = (home.get("dock") ?? defaultDock).filter(fn(id) => id in ids)
+    // Drop apps that are gone, then add new ones at the end.
+    order = (home.get("order") ?? []).map(fn(e) => e is "map" ? {folder: e.folder, apps: e.apps.filter(fn(id) => id in ids)} : e)
+    order = order.filter(fn(e) => e is "map" ? e.apps.length > 0 : e in ids)
+    let placed = order.map(fn(e) => e is "map" ? e.apps : [e]).flat().concat(dock)
+    for id in ids { if !(id in placed) { order.push(id) } }
+    if open != null { open = order.find(fn(e) => e is "map" && e.folder == open.folder) }
+}
+
+fn sorted() => match settings.get("home.sort") {
+    "name" => order.sort(fn(e) => e is "map" ? e.folder : app(e).name)
+    "recent" => order.sort(fn(e) => e is "map" ? 0 : -app(e).installed)
+    _ => order
+}
+
+fn take(id) {
+    order.remove(id)
+    dock.remove(id)
+    for e in order { if e is "map" { e.apps.remove(id) } }
+    order = order.filter(fn(e) => !(e is "map") || e.apps.length > 0)
+}
+
+fn move(id, by) {
+    let line = id in dock ? dock : (open?.apps ?? order)
+    let i = line.indexOf(id)
+    let to = i + by
+    if i < 0 || to < 0 || to >= line.length { return }
+    line.removeAt(i)
+    line.insert(to, id)
+    settings.set("home.sort", "manual")
+    save()
+}
+
+fn toFolder(id) {
+    let folders = order.filter(fn(e) => e is "map" && !(id in e.apps))
+    let pick = popups.choose("Move to folder", folders.map(fn(f) => f.folder).concat(["New folder…"]))
+    if pick == null { return }
+    if pick < folders.length {
+        let target = folders[pick]
+        take(id)
+        target.apps.push(id)
+    } else {
+        let name = popups.prompt("New folder", placeholder: "Name")
+        if !name?.trim() { return }
+        if order.some(fn(e) => e is "map" && e.folder == name.trim()) { popups.toast("There is already a folder with that name"); return }
+        take(id)
+        order.push({folder: name.trim(), apps: [id]})
+    }
+    open = null
+    save()
+}
+
+fn remove(a) {
+    if popups.confirm("Remove ${a.name}?", "This also deletes its data.", ok: "Remove", danger: true) { installer.uninstall(a.id) }
+}
+
+fn menu(a) {
+    let docked = a.id in dock
+    let items = [
+        {title: "Open", symbol: "arrow.up.forward.app", action: fn() { apps.launch(a.id) }},
+        {title: "App settings", symbol: "gear", action: fn() { apps.launch("grid.settings", {app: a.id}) }},
+        {title: "Move left", symbol: "arrow.left", action: fn() { move(a.id, -1) }},
+        {title: "Move right", symbol: "arrow.right", action: fn() { move(a.id, 1) }},
+    ]
+    if docked || open != null {
+        items.push({title: "Move to Home Screen", symbol: "square.grid.3x3", action: fn() { take(a.id); order.push(a.id); save() }})
+    }
+    if !docked {
+        if dock.length < 5 { items.push({title: "Add to Dock", symbol: "dock.rectangle", action: fn() { take(a.id); dock.push(a.id); save() }}) }
+        items.push({title: "Move to folder…", symbol: "folder", action: fn() { toFolder(a.id) }})
+    }
+    if !a.system { items.push({title: "Remove app", symbol: "trash", danger: true, action: fn() { remove(a) }}) }
+    return items
+}
+
+view Icon(id, badges, label = true) {
+    let a = app(id)
+    if a != null {
+        ui.appIcon(id, key: id, label: label && settings.get("home.labels") ? a.name : null, badge: settings.get("home.badges") ? badges[id] : null,
+            onTap: fn() { apps.launch(id) }, menu: menu(a))
+    }
+}
+
+view Folder(f) {
+    ui.column(key: "folder " + f.folder, gap: 6, align: "center", onTap: fn() { open = f }, menu: [
+        {title: "Rename folder", symbol: "pencil", action: fn() {
+            let name = popups.prompt("Rename folder", value: f.folder)
+            if name?.trim() { f.folder = name.trim(); save() }
+        }},
+        {title: "Ungroup", symbol: "square.grid.3x3", action: fn() { order = order.filter(fn(e) => e != f).concat(f.apps); save() }},
+    ]) {
+        let size = settings.get("home.iconSize")
+        ui.card(width: size, height: size, padding: 7, radius: 16, glass: true) {
+            ui.grid(3, gap: 3) { for id in f.apps.slice(0, 9) { ui.appIcon(id, size: (size - 24) / 3) } }
+        }
+        if settings.get("home.labels") { ui.text(f.folder, size: 12, color: "onWallpaper", lines: 1) }
+    }
+}
+
+view Home() {
+    let columns = settings.get("home.columns")
+    let badges = home.badges()
+    let widgets = home.widgets()
+    let now = time.now()
+    ui.column(grow: true, gap: 0) {
+        ui.scroll(grow: true) {
+            ui.column(gap: 22, padding: 20) {
+                if settings.get("home.clock") {
+                    ui.column(gap: 0, align: "center", width: "fill") {
+                        ui.text(time.clock(now), size: 60, weight: "thin", color: "onWallpaper")
+                        ui.text(time.format(now, "EEEE, d MMMM"), size: 16, color: "onWallpaper")
+                    }
+                }
+                if mdm.status().needsPasscode {
+                    ui.card(glass: true, onTap: fn() { apps.launch("grid.settings", {section: "lock"}) }) {
+                        ui.text("Your organization requires a passcode. Tap to set one.", color: "onWallpaper")
+                    }
+                }
+                if settings.get("home.search") {
+                    ui.input(query, fn(v) { query = v }, placeholder: "Search", glass: true, symbol: "magnifyingglass", onSubmit: fn() {
+                        let hit = list.find(fn(a) => a.name.lower().contains(query.lower()))
+                        if hit != null { query = ""; apps.launch(hit.id) } else if query.trim() { apps.launch("grid.browser", {search: query}); query = "" }
+                    })
+                }
+                if query.trim() {
+                    ui.grid(columns, gap: 20) {
+                        for a in list.filter(fn(a) => a.name.lower().contains(query.trim().lower())) { Icon(a.id, badges) }
+                    }
+                } else {
+                    if settings.get("home.widgets") && widgets.size() > 0 {
+                        ui.grid(2, gap: 12) {
+                            for id, w in widgets {
+                                if app(id) != null {
+                                    ui.card(key: "widget " + id, glass: true, onTap: fn() { apps.launch(id) }) {
+                                        ui.row(gap: 6) {
+                                            ui.appIcon(id, size: 18)
+                                            ui.text(w.title, size: 12, color: "onWallpaper", lines: 1)
+                                        }
+                                        ui.text(w.value, size: 20, weight: "semibold", color: "onWallpaper", lines: 2)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    ui.grid(columns, gap: 20) {
+                        for e in sorted() { if e is "map" { Folder(e) } else { Icon(e, badges) } }
+                    }
+                }
+            }
+        }
+        if settings.get("home.dock") && dock.length > 0 {
+            ui.card(glass: true, radius: 26, padding: 12, margin: 12) {
+                ui.grid(dock.length, gap: 8) { for id in dock { Icon(id, badges, label: false) } }
+            }
+        }
+    }
+    if open != null {
+        ui.stack(grow: true, bg: "dim", onTap: fn() { open = null }) {
+            ui.column(gap: 14, padding: 28, align: "center") {
+                ui.text(open.folder, size: 26, weight: "semibold", color: "onWallpaper")
+                ui.card(glass: true, radius: 28, padding: 20) {
+                    ui.grid(3, gap: 18) { for id in open.apps { Icon(id, badges) } }
+                }
+            }
+        }
+    }
+}
+
+fn tick() {
+    // Wakes up as each minute starts, rather than every second.
+    system.after(60050 - time.now() % 60000, tick)
+}
+
+load()
+system.on("apps", load)
+system.on("settings", fn(key) { if key == "*" || key == "developer.enabled" { load() } })
+system.on("back", fn() { open = null; query = ""; return true })
+tick()
+ui.run(view() { ui.stack(grow: true) { Home() } })

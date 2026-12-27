@@ -15,6 +15,13 @@ final class ScreenTests: XCTestCase {
     }
 
     private func icon(_ name: String) -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", name)).firstMatch }
+    /// A tappable row is one button, whose label starts with its title. Scrolls down to it if needed.
+    private func tapRow(_ title: String) {
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+        _ = row.waitForExistence(timeout: 5)
+        for _ in 0..<8 where !(row.exists && row.isHittable) { app.swipeUp() }
+        row.tap()
+    }
     private func shot(_ name: String) {
         Thread.sleep(forTimeInterval: 0.8)
         let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
@@ -36,8 +43,8 @@ final class ScreenTests: XCTestCase {
 
     func testDirectScriptWarnsFirst() {
         icon("Files").tap()
-        app.staticTexts["Scripts"].tap()
-        app.staticTexts["hello.mlx"].tap()
+        tapRow("Scripts")
+        tapRow("hello.mlx")
         app.buttons["Run"].tap()
         let run = app.buttons["Run with these choices"]
         XCTAssertTrue(run.waitForExistence(timeout: 10))
@@ -50,9 +57,7 @@ final class ScreenTests: XCTestCase {
 
     func testDeveloperModeAddsTerminal() {
         icon("Settings").tap()
-        let row = app.staticTexts["Developer"]
-        for _ in 0..<6 where !row.isHittable { app.swipeUp() }
-        row.tap()
+        tapRow("Developer")
         app.switches.firstMatch.tap()
         goHome()
         XCTAssertTrue(icon("Terminal").waitForExistence(timeout: 10))

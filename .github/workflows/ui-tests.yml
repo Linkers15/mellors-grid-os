@@ -4,6 +4,11 @@ name: UI tests
 on:
   pull_request:
   workflow_dispatch:
+    inputs:
+      print_screenshots:
+        description: Also print screenshots to the log as base64
+        type: boolean
+        default: false
 
 jobs:
   test:
@@ -24,6 +29,15 @@ jobs:
       - name: Export screenshots
         if: always()
         run: xcrun xcresulttool export attachments --path Tests.xcresult --output-path screenshots || true
+      - name: Print screenshots
+        if: always() && inputs.print_screenshots
+        run: |
+          cd screenshots
+          jq -r '.[].attachments[] | select(.exportedFileName | endswith(".png")) | "\(.exportedFileName)\t\(.suggestedHumanReadableName)"' manifest.json |
+          while IFS=$'\t' read -r file name; do
+            sips -Z 1000 -s format jpeg -s formatOptions 55 "$file" --out shot.jpg > /dev/null
+            echo "SHOT ${name// /_} $(base64 -i shot.jpg | tr -d '\n')"
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:

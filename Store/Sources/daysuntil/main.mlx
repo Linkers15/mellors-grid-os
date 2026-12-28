@@ -1,0 +1,59 @@
+use system, files, home, notifications, popups, ui
+
+let looks = [["gift.fill", "pink"], ["airplane", "blue"], ["graduationcap.fill", "indigo"], ["heart.fill", "red"], ["star.fill", "orange"], ["sun.max.fill", "yellow"], ["music.note", "purple"], ["house.fill", "green"]]
+var events = files.exists("events.json") ? json.parse(files.read("events.json")) : []
+
+fn noon(ms) { let t = time.parts(ms); return time.make(t.year, t.month, t.day, 12) }
+fn next(e) {
+    if !e.yearly { return noon(e.date) }
+    let d = time.parts(e.date)
+    let now = time.parts(time.now())
+    let soon = time.make(now.year, d.month, d.day, 12)
+    return soon >= noon(time.now()) ? soon : time.make(now.year + 1, d.month, d.day, 12)
+}
+fn days(e) => ((next(e) - noon(time.now())) / 86400000).round()
+fn words(e) { let n = days(e); return n == 0 ? "Today!" : n == 1 ? "Tomorrow" : n == -1 ? "Yesterday" : n < 0 ? "${-n} days ago" : "${n} days" }
+fn sorted() => events.sort(fn(e) => days(e) < 0 ? 100000 - days(e) : days(e))
+fn save() {
+    files.write("events.json", json.stringify(events))
+    try { let first = sorted().find(fn(e) => days(e) >= 0); if first == null { home.widget(null) } else { home.widget(first.name, words(first), first.symbol) } } catch { }
+}
+fn remind(e) {
+    try {
+        notifications.cancel(e.id)
+        if e.remind { let t = time.parts(next(e)); let at = time.make(t.year, t.month, t.day, 9); if at > time.now() { notifications.schedule(e.name, "Today is the day!", at, id: e.id) } }
+    } catch x { if e.remind { e.remind = false; popups.toast(x.message) } }
+}
+fn edit(e, isNew) {
+    ui.push(view() {
+        ui.screen(isNew ? "New day" : e.name, actions: isNew ? [{title: "Add", action: fn() { if !e.name.trim() { popups.toast("Give it a name first"); return }; events.push(e); remind(e); save(); ui.pop() }}] : []) {
+            ui.input(e.name, fn(v) { e.name = v; if !isNew { save() } }, placeholder: "What are you waiting for?", size: 20)
+            ui.section {
+                ui.item("Date") { ui.date(e.date, fn(v) { e.date = v; if !isNew { remind(e); save() } }, mode: "date") }
+                ui.item("Every year", subtitle: "For birthdays and holidays") { ui.toggle(e.yearly, fn(v) { e.yearly = v; if !isNew { remind(e); save() } }) }
+                ui.item("Remind me on the day") { ui.toggle(e.remind, fn(v) { e.remind = v; if !isNew { remind(e); save() } }) }
+            }
+            ui.grid(4, gap: 10) { for l in looks { ui.stack(key: l[0], height: 56, width: "fill", radius: 14, bg: l[1], opacity: e.symbol == l[0] ? 1 : 0.35, onTap: fn() { e.symbol = l[0]; e.color = l[1]; if !isNew { save() } }) { ui.icon(l[0], size: 24, color: "white") } } }
+            ui.text(words(e), size: 34, weight: "bold", align: "center", width: "fill")
+            if !isNew { ui.button("Delete", fn() { if popups.confirm("Delete ${e.name}?", ok: "Delete", danger: true) { e.remind = false; remind(e); events.remove(e); save(); ui.pop() } }, danger: true, kind: "tinted") }
+        }
+    })
+}
+fn add() { edit({id: random.id(), name: "", date: noon(time.now() + 7 * 86400000), yearly: false, remind: false, symbol: "star.fill", color: "orange"}, true) }
+save()
+for e in events { if e.remind { remind(e) } }
+
+ui.run(view() {
+    ui.screen("Days Until", large: true, actions: [{symbol: "plus", title: "New day", action: add}]) {
+        if events.length == 0 { ui.empty("calendar", "Nothing to wait for", "Add a birthday, a trip or a holiday."); ui.button("Add a day", add) }
+        for e in sorted() {
+            ui.card(key: e.id, onTap: fn() { edit(e, false) }) {
+                ui.row(gap: 14) {
+                    ui.stack(width: 48, height: 48, radius: 13, bg: e.color) { ui.icon(e.symbol, size: 22, color: "white") }
+                    ui.column(gap: 2, width: "fill") { ui.text(e.name, weight: "semibold", size: 18, lines: 1); ui.text(time.format(next(e), "EEEE d MMMM yyyy"), size: 13, color: "muted") }
+                    ui.text(words(e), weight: "bold", size: 18, color: days(e) < 0 ? "muted" : "accent")
+                }
+            }
+        }
+    }
+})

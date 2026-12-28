@@ -8,17 +8,23 @@ var show = "open"
 
 fn save() { files.write("tasks.json", json.stringify(tasks)) }
 fn today() { let t = time.parts(time.now()); return time.make(t.year, t.month, t.day) }
-fn morning(ms) { let t = time.parts(ms); return time.make(t.year, t.month, t.day, 9, 0) }
+// A day at the same time as `clock`, or at 9:00.
+fn on(ms, clock = null) {
+    let t = time.parts(ms)
+    let c = clock == null ? {hour: 9, minute: 0} : time.parts(clock)
+    return time.make(t.year, t.month, t.day, c.hour, c.minute)
+}
 fn day(ms) {
-    let d = ((morning(ms) - morning(time.now())) / 86400000).round()
+    let d = ((on(ms) - on(time.now())) / 86400000).round()
     return d == 0 ? "Today" : d == 1 ? "Tomorrow" : d == -1 ? "Yesterday" : d < 0 ? "${-d} days late" : d < 7 ? time.format(ms, "EEEE") : time.date(ms)
 }
-fn late(t) => t.due != null && t.due < today()
+fn late(t) => t.due != null && (t.due < today() || (t.remind && t.due < time.now()))
+fn when(t) => day(t.due) + (t.remind ? ", ${time.clock(t.due)}" : "")
 
 fn remind(t) {
     try {
         notifications.cancel(t.id)
-        if t.due != null && !t.done && t.remind && t.due > time.now() { notifications.schedule("Due today", t.title, t.due, id: t.id) }
+        if t.due != null && !t.done && t.remind && t.due > time.now() { notifications.schedule(t.title, t.note || "Reminder from Tasks", t.due, id: t.id) }
     } catch e { if t.remind { t.remind = false; popups.toast("No reminder: ${e.message}") } }
 }
 fn add() {
@@ -38,12 +44,21 @@ fn edit(t) {
             ui.section("Priority") { ui.column(padding: 12) { ui.picker(t.level, levels, fn(v) { t.level = v; save() }, style: "segments") } }
             ui.section("Due") {
                 ui.row(padding: 12, gap: 8) {
-                    for name, n in {Today: 0, Tomorrow: 1, "Next week": 7} { ui.button(name, fn() { t.due = morning(time.now() + n * 86400000); remind(t); save() }, key: name, small: true, kind: "tinted") }
+                    for name, n in {Today: 0, Tomorrow: 1, "Next week": 7} { ui.button(name, fn() { t.due = on(time.now() + n * 86400000, t.due); remind(t); save() }, key: name, small: true, kind: "tinted") }
                 }
                 if t.due != null {
-                    ui.item(day(t.due)) { ui.date(t.due, fn(v) { t.due = morning(v); remind(t); save() }, mode: "date") }
-                    ui.item("Remind me at 9:00") { ui.toggle(t.remind, fn(v) { t.remind = v; remind(t); save() }) }
+                    ui.item(day(t.due)) { ui.date(t.due, fn(v) { t.due = on(v, t.due); remind(t); save() }, mode: "date") }
+                    ui.item("Remind me") { ui.toggle(t.remind, fn(v) { t.remind = v; remind(t); save() }) }
+                    if t.remind {
+                        ui.item("Time") { ui.date(t.due, fn(v) { t.due = on(t.due, v); remind(t); save() }, mode: "time") }
+                        if t.due <= time.now() { ui.column(padding: 12) { ui.text("This time has passed, so there will be no reminder.", size: 14, color: "orange") } }
+                    }
                     ui.item("No date", fn() { t.due = null; t.remind = false; remind(t); save() }, danger: true)
+                }
+            }
+            ui.section("Remind me soon") {
+                ui.row(padding: 12, gap: 8) {
+                    for name, minutes in {"1 min": 1, "10 min": 10, "1 hour": 60, "3 hours": 180} { ui.button(name, fn() { t.due = time.now() + minutes * 60000; t.remind = true; remind(t); save(); if t.remind { popups.toast("Reminder set for ${time.clock(t.due)}") } }, key: name, small: true, kind: "tinted") }
                 }
             }
             ui.section("Notes") { ui.editor(t.note, fn(v) { t.note = v; save() }, height: 130, placeholder: "Anything to remember") }
@@ -70,7 +85,7 @@ ui.run(view() {
                         ui.icon(t.done ? "checkmark.circle.fill" : "circle", size: 24, color: tints[t.level], onTap: fn() { finish(t) })
                         ui.column(gap: 2, width: "fill", onTap: fn() { edit(t) }) {
                             ui.text(t.title, strike: t.done, color: t.done ? "muted" : "text", weight: t.level == 2 ? "semibold" : "regular")
-                            if t.due != null { ui.text(day(t.due), size: 13, color: late(t) && !t.done ? "red" : "muted") }
+                            if t.due != null { ui.text(when(t), size: 13, color: late(t) && !t.done ? "red" : "muted") }
                         }
                         ui.icon("chevron.right", size: 12, color: "muted")
                     }

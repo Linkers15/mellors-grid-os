@@ -1,0 +1,17 @@
+{
+  "id": "mellors.wordguess",
+  "name": "Word Guess",
+  "version": "1.0.0",
+  "author": "Mellors",
+  "summary": "Six tries to find the five-letter word.",
+  "category": "Games",
+  "description": "Green letters are in the right place, yellow ones are somewhere else in the word. Play as many as you like and keep your streak going.",
+  "icon": {
+    "symbol": "character.square.fill",
+    "colors": [
+      "#6AAA64",
+      "#38602F"
+    ]
+  },
+  "permissions": []
+}

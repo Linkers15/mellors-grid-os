@@ -1,0 +1,276 @@
+// What can be built with: kinds of values, steps and screen parts. Everything shown in the editor comes from here.
+
+// Values are small maps. `t` says which kind.
+fn text(v) => {t: "text", v}
+fn number(v) => {t: "num", v}
+fn yes(v) => {t: "bool", v}
+fn none() => {t: "none"}
+fn variable(id) => {t: "var", id}
+fn local(id) => {t: "local", id}
+fn join(items) => {t: "join", items}
+fn sum(op, a, b) => {t: "sum", op, a, b}
+fn check(op, a, b = null) => {t: "check", op, a, b: b ?? text("")}
+fn listOf(items) => {t: "list", items}
+fn group(pairs) => {t: "group", pairs}
+fn tool(name, args) => {t: "tool", name, args, id: random.id()}
+fn field(of, key) => tool("field", [of, text(key)])
+fn call(name, args = {}) => {t: "call", name, args}
+
+let sums = {"+": "plus", "-": "minus", "*": "times", "/": "divided by", "%": "remainder of", "^": "to the power"}
+let checks = {same: "is", different: "is not", more: "is more than", less: "is less than", atLeast: "is at least", atMost: "is at most", contains: "contains", starts: "starts with", ends: "ends with", empty: "is empty", filled: "is not empty", and: "and", or: "or", not: "is not true"}
+let oneSided = ["empty", "filled", "not"]
+
+// Tools change a value or look something up in it. In the code, § is followed by a type and the number of an input:
+// t text, n number, l list, g group, v anything, e a value worked out for each item.
+let tools = {
+    length: ["Length of", "Text", "say(§t0).length", ["Text", "text"]],
+    upper: ["Capital letters", "Text", "§t0.upper()", ["Text", "text"]],
+    lower: ["Small letters", "Text", "§t0.lower()", ["Text", "text"]],
+    trim: ["Without spaces around", "Text", "§t0.trim()", ["Text", "text"]],
+    replace: ["Replace in text", "Text", "§t0.split(§t1 == \"\" ? \"\\u{0}\" : §t1).join(§t2)", ["Text", "text"], ["Find", "text"], ["Put instead", "text"]],
+    part: ["Part of text", "Text", "§t0.slice(§n1 - 1, §n2)", ["Text", "text"], ["From letter", "num:1"], ["To letter", "num:3"]],
+    split: ["Split text", "Text", "§t0.split(§t1)", ["Text", "text"], ["At each", "text:,"]],
+    lines: ["Lines of text", "Text", "§t0.lines()", ["Text", "text"]],
+    letters: ["Letters of text", "Text", "§t0.chars()", ["Text", "text"]],
+    fill: ["Pad text", "Text", "§t0.padStart(§n1, §t2)", ["Text", "text"], ["To length", "num:2"], ["With", "text:0"]],
+    repeated: ["Repeat text", "Text", "§t0.repeat(math.clamp(§n1, 0, 1000))", ["Text", "text"], ["Times", "num:3"]],
+    find: ["Matches of pattern", "Text", "safe(fn() => §t0.matches(§t1).map(fn(m) => m[0]), [])", ["Text", "text"], ["Pattern", "text:\\d+"]],
+    toNumber: ["Number from text", "Numbers", "§n0", ["Text", "text"]],
+    round: ["Round", "Numbers", "§n0.round(§n1)", ["Number", "num:0"], ["Digits after the point", "num:0"]],
+    money: ["Fixed digits", "Numbers", "§n0.fixed(§n1)", ["Number", "num:0"], ["Digits after the point", "num:2"]],
+    floor: ["Round down", "Numbers", "§n0.floor()", ["Number", "num:0"]],
+    ceil: ["Round up", "Numbers", "§n0.ceil()", ["Number", "num:0"]],
+    abs: ["Without minus sign", "Numbers", "math.abs(§n0)", ["Number", "num:0"]],
+    smaller: ["Smaller of two", "Numbers", "math.min(§n0, §n1)", ["First", "num:0"], ["Second", "num:0"]],
+    larger: ["Larger of two", "Numbers", "math.max(§n0, §n1)", ["First", "num:0"], ["Second", "num:0"]],
+    limit: ["Keep between", "Numbers", "math.clamp(§n0, §n1, §n2)", ["Number", "num:0"], ["Lowest", "num:0"], ["Highest", "num:100"]],
+    root: ["Square root", "Numbers", "math.sqrt(math.max(0, §n0))", ["Number", "num:9"]],
+    random: ["Random number", "Numbers", "random.int(§n0, §n1)", ["From", "num:1"], ["To", "num:6"]],
+    count: ["Number of items", "Lists", "§l0.length", ["List", "list"]],
+    at: ["Item at position", "Lists", "itemAt(§l0, §n1)", ["List", "list"], ["Position", "num:1"]],
+    first: ["First item", "Lists", "itemAt(§l0, 1)", ["List", "list"]],
+    last: ["Last item", "Lists", "itemAt(§l0, §l0.length)", ["List", "list"]],
+    any: ["Random item", "Lists", "random.pick(§l0)", ["List", "list"]],
+    joined: ["Join list into text", "Lists", "§l0.map(fn(x) => say(x)).join(§t1)", ["List", "list"], ["Between items", "text:, "]],
+    has: ["List contains", "Lists", "§l0.some(fn(x) => same(x, §v1))", ["List", "list"], ["Item", "text"]],
+    place: ["Position of item", "Lists", "(§l0.findIndex(fn(x) => same(x, §v1)) + 1)", ["List", "list"], ["Item", "text"]],
+    sorted: ["Sorted list", "Lists", "§l0.sort()", ["List", "list"]],
+    backwards: ["Reversed list", "Lists", "§l0.reverse()", ["List", "list"]],
+    shuffled: ["Shuffled list", "Lists", "random.shuffle(§l0.copy())", ["List", "list"]],
+    total: ["Sum of list", "Lists", "§l0.map(fn(x) => num(x, 0)).sum()", ["List", "list"]],
+    highest: ["Highest in list", "Lists", "§l0.max()", ["List", "list"]],
+    lowest: ["Lowest in list", "Lists", "§l0.min()", ["List", "list"]],
+    unique: ["Without repeats", "Lists", "§l0.unique()", ["List", "list"]],
+    some: ["Part of list", "Lists", "§l0.slice(math.max(0, §n1 - 1), math.max(0, §n2))", ["List", "list"], ["From position", "num:1"], ["To position", "num:10"]],
+    together: ["Two lists together", "Lists", "§l0.concat(§l1)", ["First", "list"], ["Second", "list"]],
+    numbers: ["Numbers in a row", "Lists", "countUp(§n0, §n1)", ["From", "num:1"], ["To", "num:10"]],
+    where: ["Items where", "Lists", "§l0.filter(§e1)", ["List", "list"], ["Keep if", "each"]],
+    firstWhere: ["First item where", "Lists", "§l0.find(§e1)", ["List", "list"], ["Check", "each"]],
+    changed: ["Every item changed", "Lists", "§l0.map(§e1)", ["List", "list"], ["Into", "each"]],
+    sortedBy: ["List sorted by", "Lists", "§l0.sort(§e1)", ["List", "list"], ["Sort by", "each"]],
+    field: ["Detail of a group", "Groups", "§g0[§t1]", ["Group", "group"], ["Detail", "text"]],
+    names: ["Names in a group", "Groups", "§g0.keys()", ["Group", "group"]],
+    values: ["Values in a group", "Groups", "§g0.values()", ["Group", "group"]],
+    knows: ["Group has detail", "Groups", "§g0.has(§t1)", ["Group", "group"], ["Detail", "text"]],
+    toJSON: ["Turn into JSON", "Groups", "json.stringify(§v0)", ["Value", "text"]],
+    fromJSON: ["Read JSON", "Groups", "safe(fn() => json.parse(§t0))", ["Text", "text"]],
+    now: ["Now", "Dates", "time.now()"],
+    today: ["Today's date", "Dates", "time.date(time.now())"],
+    clock: ["Time as text", "Dates", "time.clock(§n0)", ["Date", "tool:now"]],
+    date: ["Date as text", "Dates", "time.date(§n0)", ["Date", "tool:now"]],
+    format: ["Date in my own way", "Dates", "time.format(§n0, §t1)", ["Date", "tool:now"], ["Pattern", "text:EEEE d MMMM"]],
+    piece: ["Part of a date", "Dates", "time.parts(§n0)[§t1]", ["Date", "tool:now"], ["Part", "choice:hour,minute,second,day,month,year,weekday"]],
+    later: ["Date plus time", "Dates", "(§n0 + §n1 * {seconds: 1000, minutes: 60000, hours: 3600000, days: 86400000}[§t2])", ["Date", "tool:now"], ["Add", "num:1"], ["Unit", "choice:seconds,minutes,hours,days"]],
+    between: ["Time between dates", "Dates", "((§n1 - §n0) / {seconds: 1000, minutes: 60000, hours: 3600000, days: 86400000}[§t2])", ["From", "tool:now"], ["To", "tool:now"], ["In", "choice:seconds,minutes,hours,days"]],
+    choose: ["This or that", "Logic", "(§v0 ? §v1 : §v2)", ["If", "check"], ["Then", "text"], ["Otherwise", "text"]],
+    instead: ["Use if missing", "Logic", "(§v0 ?? §v1)", ["Value", "text"], ["Otherwise", "text"]],
+}
+
+// The starting value for an input described as above.
+fn start(kind) {
+    let parts = kind.split(":")
+    let rest = parts.slice(1).join(":")
+    return match parts[0] {
+        "num" => number(num(rest, 0))
+        "list" => listOf([])
+        "group" => group([])
+        "tool" => tool(rest, [])
+        "check" => check("same", text(""), text(""))
+        "choice" => text(rest.split(",").first)
+        "yes" => yes(rest == "true")
+        "none" => none()
+        "each" => none()
+        _ => text(rest)
+    }
+}
+fn newTool(name) {
+    let made = tool(name, tools[name].slice(3).map(fn(a) => start(a[1])))
+    // "Items where" and the like start with the item itself, ready to be compared or changed.
+    for i, a in tools[name].slice(3) { if a[1] == "each" { made.args[i] = name in ["where", "firstWhere"] ? check("same", local(made.id), text("")) : local(made.id) } }
+    return made
+}
+
+// Built-in functions that are always there. The rest come from Grid OS itself.
+let core = ["math.sin(x)", "math.cos(x)", "math.tan(x)", "math.asin(x)", "math.acos(x)", "math.atan(x)", "math.atan2(y, x)", "math.log(x)", "math.log10(x)", "math.exp(x)", "math.sign(x)", "math.pow(x, y)", "random.float()", "random.id()", "time.make(year, month, day, hour?, minute?, second?)", "codec.base64(text)", "codec.unbase64(text)", "codec.sha256(text)", "codec.url(text)", "codec.unurl(text)"]
+// Inputs that are steps to run instead of a value, with what those steps are given.
+let callbacks = {action: [], done: ["Answer", "Problem"], onOutput: ["Text"], onExit: ["Problem"]}
+let given = {"system.on": ["Data"], "gfx.loop": ["Seconds passed"]}
+// Made with a screen part or a step of their own, or of no use to an app that is already running.
+let hidden = ["system.sleep", "system.every", "web.view", "camera.view", "gfx.canvas", "system.start", "apps.docs", "apps.check", "apps.uses", "apps.repair", "apps.extract", "system.access"]
+// Drawing works only inside a canvas.
+let drawing = ["gfx.clear", "gfx.rect", "gfx.circle", "gfx.line", "gfx.path", "gfx.text", "gfx.arc", "gfx.image", "gfx.gradient"]
+// These wait for an answer or change something, so a screen may not use them while it is being drawn.
+fn waits(name) => name.split(".").first in ["popups", "http", "installer", "messages", "mic"] || name in ["system.sleep", "system.exit", "system.lock", "camera.take", "photos.importFromIOS", "photos.exportToIOS", "fs.importFromIOS", "fs.exportToIOS", "web.eval", "web.find", "web.clearData", "contacts.add", "system.on", "system.every", "system.after", "gfx.loop", "gfx.stop", "mdm.iosManaged"] || name.split(".").last in ["write", "writeBase64", "append", "remove", "move", "copy", "mkdir", "set", "save", "post", "schedule", "cancel", "launch", "goHome", "openWith", "trash", "restore", "emptyTrash", "badge", "widget", "haptic", "sound", "speak", "log", "paste"]
+
+let colors = ["accent", "text", "muted", "red", "orange", "yellow", "green", "teal", "blue", "indigo", "purple", "pink", "gray", "white", "black", "card", "fill"]
+let symbols = ["star.fill", "heart.fill", "plus", "minus", "checkmark", "xmark", "trash", "pencil", "magnifyingglass", "gear", "bell.fill", "house.fill", "person.fill", "envelope.fill", "phone.fill", "message.fill", "camera.fill", "photo", "music.note", "play.fill", "pause.fill", "stop.fill", "arrow.left", "arrow.right", "arrow.up", "arrow.down", "arrow.clockwise", "calendar", "clock.fill", "timer", "alarm.fill", "map.fill", "mappin", "globe", "cloud.fill", "sun.max.fill", "moon.fill", "bolt.fill", "flame.fill", "drop.fill", "leaf.fill", "pawprint.fill", "car.fill", "airplane", "cart.fill", "bag.fill", "creditcard.fill", "gift.fill", "book.fill", "graduationcap.fill", "gamecontroller.fill", "trophy.fill", "flag.fill", "lock.fill", "key.fill", "wrench.fill", "hammer.fill", "paintbrush.fill", "lightbulb.fill", "chart.bar.fill", "list.bullet", "square.grid.2x2.fill", "circle", "circle.fill", "square.fill", "checkmark.circle.fill", "info.circle", "questionmark.circle", "exclamationmark.triangle.fill", "dice.fill", "die.face.5.fill", "figure.walk", "dumbbell.fill", "fork.knife", "cup.and.saucer.fill", "bed.double.fill", "cross.case.fill"]
+
+// Steps. Each input is [name, label, type, start]. Types: value, var, choice, color, symbol, screen, action, code.
+let steps = {
+    set: ["Set variable", "equal.circle.fill", "orange", "Variables", [["var", "Variable", "var"], ["to", "To", "value", "text"]]],
+    change: ["Add to number", "plus.circle.fill", "orange", "Variables", [["var", "Variable", "var"], ["by", "Add", "value", "num:1"]]],
+    flip: ["Switch yes and no", "arrow.left.arrow.right.circle.fill", "orange", "Variables", [["var", "Variable", "var"]]],
+    add: ["Add to list", "text.badge.plus", "yellow", "Lists and groups", [["list", "List", "value", "list"], ["item", "Item", "value", "text"], ["where", "At the", "choice:end,start", "end"]]],
+    dropAt: ["Remove position from list", "text.badge.minus", "yellow", "Lists and groups", [["list", "List", "value", "list"], ["at", "Position", "value", "num:1"]]],
+    drop: ["Remove item from list", "text.badge.xmark", "yellow", "Lists and groups", [["list", "List", "value", "list"], ["item", "Item", "value", "text"]]],
+    replace: ["Replace in list", "arrow.triangle.2.circlepath", "yellow", "Lists and groups", [["list", "List", "value", "list"], ["at", "Position", "value", "num:1"], ["item", "With", "value", "text"]]],
+    clear: ["Empty a list or group", "clear.fill", "yellow", "Lists and groups", [["list", "List or group", "value", "list"]]],
+    put: ["Set detail of a group", "tag.fill", "yellow", "Lists and groups", [["group", "Group", "value", "group"], ["key", "Detail", "value", "text"], ["to", "To", "value", "text"]]],
+    forget: ["Remove detail of a group", "tag.slash.fill", "yellow", "Lists and groups", [["group", "Group", "value", "group"], ["key", "Detail", "value", "text"]]],
+    if: ["If", "arrow.triangle.branch", "gray", "Control", [["test", "If", "value", "check"]], ["body", "Then"], ["other", "Otherwise"]],
+    repeat: ["Repeat", "repeat", "gray", "Control", [["times", "Times", "value", "num:3"]], ["body", "Do"]],
+    each: ["Repeat with each", "repeat.circle.fill", "gray", "Control", [["list", "List", "value", "list"]], ["body", "Do"]],
+    while: ["Repeat while", "arrow.trianglehead.2.clockwise", "gray", "Control", [["test", "While", "value", "check"]], ["body", "Do"]],
+    break: ["Stop repeating", "stop.circle.fill", "gray", "Control", []],
+    continue: ["Skip to next", "forward.end.fill", "gray", "Control", []],
+    return: ["Stop and give back", "arrow.uturn.backward.circle.fill", "gray", "Control", [["value", "Give back", "value", "none"]]],
+    try: ["Try", "lifepreserver.fill", "gray", "Control", [], ["body", "Do"], ["other", "If it goes wrong"]],
+    wait: ["Wait", "hourglass", "gray", "Control", [["seconds", "Seconds", "value", "num:1"]]],
+    run: ["Run my action", "play.rectangle.fill", "purple", "Control", [["action", "Action", "action"]]],
+    note: ["Comment", "text.quote", "gray", "Control", [["text", "Note", "words", ""]]],
+    alert: ["Show alert", "exclamationmark.bubble.fill", "blue", "Talk to the person", [["title", "Title", "value", "text:Hello"], ["message", "Message", "value", "text"]]],
+    toast: ["Show short message", "text.bubble.fill", "blue", "Talk to the person", [["title", "Message", "value", "text:Done"]]],
+    ask: ["Ask for text", "keyboard.fill", "blue", "Talk to the person", [["title", "Question", "value", "text:What is your name?"], ["start", "Filled in with", "value", "text"], ["var", "Put answer in", "var"]]],
+    pick: ["Choose from list", "list.bullet.circle.fill", "blue", "Talk to the person", [["title", "Question", "value", "text:Choose one"], ["list", "Choices", "value", "list"], ["var", "Put choice in", "var"]]],
+    confirm: ["Ask yes or no", "questionmark.circle.fill", "blue", "Talk to the person", [["title", "Question", "value", "text:Are you sure?"], ["message", "Message", "value", "text"]], ["body", "If yes"], ["other", "If no"]],
+    speak: ["Say out loud", "speaker.wave.2.fill", "blue", "Talk to the person", [["text", "Say", "value", "text:Hello"]]],
+    haptic: ["Vibrate", "iphone.radiowaves.left.and.right", "blue", "Talk to the person", [["style", "Style", "choice:light,medium,heavy,success,warning,error,select", "light"]]],
+    sound: ["Play sound", "music.note", "blue", "Talk to the person", [["style", "Sound", "choice:alert,success,tap,lock,camera", "success"]]],
+    notify: ["Send notification", "bell.fill", "red", "Notifications", [["title", "Title", "value", "text:Hello"], ["message", "Message", "value", "text"]]],
+    remind: ["Notify later", "bell.badge.fill", "red", "Notifications", [["title", "Title", "value", "text:Reminder"], ["message", "Message", "value", "text"], ["at", "When", "value", "tool:later"], ["name", "Name, to cancel it", "value", "text:reminder"], ["again", "Repeat", "choice:never,daily,weekly", "never"]]],
+    unremind: ["Cancel notification", "bell.slash.fill", "red", "Notifications", [["name", "Name", "value", "text:reminder"]]],
+    show: ["Open screen", "rectangle.portrait.and.arrow.right.fill", "indigo", "Screens", [["screen", "Screen", "screen"], ["item", "Give it", "value", "none"]]],
+    back: ["Go back", "chevron.backward.circle.fill", "indigo", "Screens", []],
+    root: ["Go to first screen", "house.fill", "indigo", "Screens", []],
+    redraw: ["Update screen now", "arrow.clockwise.circle.fill", "indigo", "Screens", []],
+    after: ["Do later", "clock.fill", "teal", "Time", [["seconds", "After seconds", "value", "num:1"]], ["body", "Do"]],
+    timer: ["Start timer", "timer", "teal", "Time", [["name", "Name", "value", "text:timer"], ["seconds", "Every seconds", "value", "num:1"]], ["body", "Do"]],
+    stopTimer: ["Stop timer", "timer.square", "teal", "Time", [["name", "Name", "value", "text:timer"]]],
+    fetch: ["Get from the internet", "network", "green", "Internet and files", [["url", "Address", "value", "text:https://"], ["as", "Read as", "choice:text,JSON", "text"], ["var", "Put answer in", "var"]], ["body", "Then"], ["other", "If it goes wrong"]],
+    send: ["Send to the internet", "paperplane.fill", "green", "Internet and files", [["url", "Address", "value", "text:https://"], ["method", "Method", "choice:POST,PUT,PATCH,DELETE", "POST"], ["data", "Send", "value", "group"], ["var", "Put answer in", "var"]], ["body", "Then"], ["other", "If it goes wrong"]],
+    write: ["Save file", "square.and.arrow.down.fill", "green", "Internet and files", [["name", "File name", "value", "text:notes.txt"], ["text", "Text", "value", "text"]]],
+    read: ["Read file", "doc.text.fill", "green", "Internet and files", [["name", "File name", "value", "text:notes.txt"], ["var", "Put text in", "var"]]],
+    remove: ["Delete file", "trash.fill", "green", "Internet and files", [["name", "File name", "value", "text:notes.txt"]]],
+    photo: ["Take picture", "camera.fill", "green", "Internet and files", [["var", "Put its path in", "var"]]],
+    copy: ["Copy text", "doc.on.doc.fill", "green", "Internet and files", [["text", "Text", "value", "text"]]],
+    message: ["Write a message", "message.fill", "green", "Internet and files", [["to", "To", "value", "text"], ["text", "Text", "value", "text"]]],
+    launch: ["Open an app", "square.grid.2x2.fill", "green", "Internet and files", [["app", "App", "choice:grid.settings,grid.files,grid.store,grid.browser,grid.camera,grid.photos,grid.clock,grid.notes", "grid.notes"]]],
+    badge: ["Set icon badge", "app.badge.fill", "pink", "Home Screen", [["count", "Number", "value", "num:1"]]],
+    widget: ["Show widget", "widget.small", "pink", "Home Screen", [["title", "Title", "value", "text:My app"], ["value", "Shows", "value", "text"], ["symbol", "Symbol", "symbol", "star.fill"]]],
+    unwidget: ["Remove widget", "widget.small.badge.plus", "pink", "Home Screen", []],
+    api: ["Any Grid OS function", "function", "purple", "More", [["call", "Function", "call"], ["var", "Put result in", "var"]]],
+    code: ["My own Mellorix", "curlybraces", "purple", "More", [["code", "Code", "code", "print(\"hello\")"]]],
+}
+let drawSteps = {
+    clear: ["Fill canvas", "square.fill", "pink", "Draw", [["color", "Color", "color", "white"]]],
+    rect: ["Draw rectangle", "rectangle.fill", "pink", "Draw", [["x", "From left", "value", "num:10"], ["y", "From top", "value", "num:10"], ["width", "Width", "value", "num:80"], ["height", "Height", "value", "num:50"], ["color", "Color", "color", "accent"], ["radius", "Round corners", "value", "num:8"], ["stroke", "Outline only, thickness", "value", "none"]]],
+    circle: ["Draw circle", "circle.fill", "pink", "Draw", [["x", "Middle from left", "value", "num:100"], ["y", "Middle from top", "value", "num:100"], ["radius", "Radius", "value", "num:30"], ["color", "Color", "color", "red"], ["stroke", "Outline only, thickness", "value", "none"]]],
+    line: ["Draw line", "line.diagonal", "pink", "Draw", [["x1", "From left", "value", "num:10"], ["y1", "From top", "value", "num:10"], ["x2", "To left", "value", "num:100"], ["y2", "To top", "value", "num:100"], ["color", "Color", "color", "text"], ["width", "Thickness", "value", "num:3"]]],
+    text: ["Draw text", "textformat", "pink", "Draw", [["value", "Text", "value", "text:Hello"], ["x", "From left", "value", "num:100"], ["y", "From top", "value", "num:100"], ["color", "Color", "color", "text"], ["size", "Size", "value", "num:20"], ["align", "Align", "choice:left,center,right", "center"]]],
+    arc: ["Draw part of circle", "circle.bottomhalf.filled", "pink", "Draw", [["x", "Middle from left", "value", "num:100"], ["y", "Middle from top", "value", "num:100"], ["radius", "Radius", "value", "num:40"], ["start", "From degrees", "value", "num:0"], ["end", "To degrees", "value", "num:180"], ["color", "Color", "color", "orange"], ["stroke", "Outline only, thickness", "value", "none"]]],
+    path: ["Draw shape", "scribble.variable", "pink", "Draw", [["points", "Points", "value", "list"], ["color", "Color", "color", "blue"], ["stroke", "Outline only, thickness", "value", "num:3"]]],
+    image: ["Draw picture", "photo", "pink", "Draw", [["src", "Picture", "value", "text"], ["x", "From left", "value", "num:0"], ["y", "From top", "value", "num:0"], ["width", "Width", "value", "num:100"], ["height", "Height", "value", "num:100"]]],
+    gradient: ["Draw fading color", "square.bottomhalf.filled", "pink", "Draw", [["x", "From left", "value", "num:0"], ["y", "From top", "value", "num:0"], ["width", "Width", "value", "num:300"], ["height", "Height", "value", "num:300"], ["from", "Top color", "color", "blue"], ["to", "Bottom color", "color", "purple"]]],
+}
+
+// Screen parts. After the inputs come the steps they can run, and whether they hold other parts.
+let parts = {
+    text: ["Text", "textformat", "blue", "Show", [["value", "Text", "value", "text:Hello"]]],
+    title: ["Title", "textformat.size", "blue", "Show", [["value", "Text", "value", "text:Title"]]],
+    markdown: ["Formatted text", "text.alignleft", "blue", "Show", [["value", "Markdown", "value", "text:**Bold** and *italic*"]]],
+    image: ["Picture", "photo.fill", "blue", "Show", [["src", "File or https address", "value", "text"], ["fit", "Fit", "choice:contain,cover", "contain"]]],
+    icon: ["Symbol", "star.fill", "blue", "Show", [["name", "Symbol", "symbol", "star.fill"]]],
+    progress: ["Progress bar", "chart.bar.fill", "blue", "Show", [["value", "Now", "value", "num:30"], ["max", "Full at", "value", "num:100"]]],
+    spinner: ["Busy sign", "rays", "blue", "Show", []],
+    empty: ["Nothing here yet", "tray.fill", "blue", "Show", [["symbol", "Symbol", "symbol", "tray"], ["title", "Title", "value", "text:Nothing here"], ["message", "Message", "value", "text"]]],
+    web: ["Web page", "safari.fill", "blue", "Show", [["url", "Address", "value", "text:https://"]]],
+    html: ["My own web page", "chevron.left.forwardslash.chevron.right", "blue", "Show", [["html", "HTML", "value", "text:<h1>Hello</h1>"]], [["message", "When the page sends a message", ["Message"]]]],
+    appIcon: ["App icon", "app.fill", "blue", "Show", [["app", "App ID", "value", "text:grid.notes"]]],
+    button: ["Button", "button.horizontal.fill", "green", "Touch", [["label", "Label", "value", "text:Tap me"], ["symbol", "Symbol", "symbol", ""], ["kind", "Look", "choice:filled,tinted,plain", "filled"], ["danger", "Red", "choice:no,yes", "no"], ["disabled", "Turned off if", "value", "none"]], [["tap", "When tapped", []]]],
+    input: ["Text box", "character.cursor.ibeam", "green", "Touch", [["var", "Stored in", "var"], ["placeholder", "Hint", "value", "text:Type here"], ["keyboard", "Keyboard", "choice:text,number,email,url,code", "text"], ["secure", "Hide letters", "choice:no,yes", "no"]], [["change", "When it changes", []], ["submit", "When return is tapped", []]]],
+    editor: ["Large text box", "doc.plaintext.fill", "green", "Touch", [["var", "Stored in", "var"], ["placeholder", "Hint", "value", "text:Type here"]], [["change", "When it changes", []]]],
+    code: ["Code box", "curlybraces.square.fill", "green", "Touch", [["var", "Stored in", "var"]], [["change", "When it changes", []]]],
+    toggle: ["Switch", "switch.2", "green", "Touch", [["label", "Label", "value", "text:On"], ["var", "Stored in", "var"]], [["change", "When it changes", []]]],
+    slider: ["Slider", "slider.horizontal.3", "green", "Touch", [["var", "Stored in", "var"], ["min", "Lowest", "value", "num:0"], ["max", "Highest", "value", "num:100"], ["step", "Step", "value", "num:1"]], [["change", "When it changes", []]]],
+    picker: ["Choice", "filemenu.and.selection", "green", "Touch", [["var", "Stored in", "var"], ["options", "Choices", "value", "list"], ["style", "Look", "choice:segments,menu", "segments"]], [["change", "When it changes", []]]],
+    date: ["Date or time", "calendar", "green", "Touch", [["var", "Stored in", "var"], ["mode", "Shows", "choice:date,time,both", "date"], ["wheel", "Wheels", "choice:no,yes", "no"]], [["change", "When it changes", []]]],
+    tabs: ["Tab bar", "square.split.bottomrightquarter.fill", "green", "Touch", [["var", "Stored in", "var"], ["options", "Tabs", "value", "list"]], [["change", "When it changes", []]]],
+    toolbar: ["Button in title bar", "menubar.arrow.up.rectangle", "green", "Touch", [["title", "Label", "value", "text:Add"], ["symbol", "Symbol", "symbol", "plus"]], [["tap", "When tapped", []]]],
+    canvas: ["Drawing", "paintpalette.fill", "pink", "Draw and capture", [["width", "Width", "value", "num:320"], ["height", "Height", "value", "num:320"]], [["draw", "Draw", []], ["touch", "When touched", ["Touch"]]]],
+    camera: ["Camera view", "camera.viewfinder", "pink", "Draw and capture", [["side", "Side", "choice:back,front", "back"]]],
+    section: ["Section", "rectangle.grid.1x2.fill", "indigo", "Arrange", [["title", "Title", "value", "text"], ["footer", "Text below", "value", "text"]], [], true],
+    item: ["Row", "list.bullet.rectangle.fill", "indigo", "Arrange", [["title", "Title", "value", "text:Row"], ["subtitle", "Below it", "value", "text"], ["value", "On the right", "value", "text"], ["symbol", "Symbol", "symbol", ""], ["chevron", "Arrow", "choice:no,yes", "no"]], [["tap", "When tapped", []], ["delete", "When deleted (hold the row)", []]], true],
+    row: ["Side by side", "rectangle.split.3x1.fill", "indigo", "Arrange", [["gap", "Space between", "value", "num:8"]], [], true],
+    column: ["One below the other", "rectangle.split.1x2.fill", "indigo", "Arrange", [["gap", "Space between", "value", "num:8"], ["align", "Line up", "choice:left,center,right", "left"]], [], true],
+    grid: ["Grid", "square.grid.3x2.fill", "indigo", "Arrange", [["columns", "Columns", "value", "num:3"], ["gap", "Space between", "value", "num:8"]], [], true],
+    stack: ["On top of each other", "square.stack.fill", "indigo", "Arrange", [], [["tap", "When tapped", []]], true],
+    card: ["Card", "rectangle.fill", "indigo", "Arrange", [], [["tap", "When tapped", []]], true],
+    scroll: ["Scroll sideways", "arrow.left.and.right.square.fill", "indigo", "Arrange", [], [], true],
+    spacer: ["Empty space", "arrow.left.and.right", "indigo", "Arrange", [["size", "Size, or empty for all that is left", "value", "none"]]],
+    divider: ["Line", "minus", "indigo", "Arrange", []],
+    if: ["Show if", "arrow.triangle.branch", "gray", "Control", [["test", "If", "value", "check"]], [], true, true],
+    each: ["Show for each", "repeat", "gray", "Control", [["list", "List", "value", "list"]], [], true],
+    use: ["My own part", "puzzlepiece.fill", "purple", "More", [["piece", "Part", "piece"]]],
+    own: ["My own Mellorix", "curlybraces", "purple", "More", [["code", "Code", "code", "ui.text(\"Hello\")"]]],
+}
+
+// How a part looks. Shown under Style.
+let styles = [["size", "Text size", "value", "num:20"], ["weight", "Thickness", "choice:thin,light,regular,semibold,bold", "bold"], ["color", "Color", "color", "accent"], ["align", "Line up", "choice:left,center,right", "center"], ["mono", "Typewriter letters", "choice:yes,no", "yes"], ["lines", "Most lines", "value", "num:1"],
+    ["bg", "Background", "color", "card"], ["padding", "Space inside", "value", "num:12"], ["margin", "Space around", "value", "num:8"], ["radius", "Round corners", "value", "num:12"], ["border", "Border", "color", "accent"], ["width", "Width", "value", "text:fill"], ["height", "Height", "value", "num:100"], ["grow", "Take all the space", "choice:yes,no", "yes"], ["opacity", "See-through, 0 to 1", "value", "num:0.5"]]
+
+let events = {
+    start: ["When the app starts", "play.circle.fill", "green", null],
+    leave: ["When you leave the app", "moon.fill", "indigo", null],
+    return: ["When you come back", "sun.max.fill", "yellow", null],
+    every: ["Every few seconds", "timer", "teal", ["seconds", "Seconds", "value", "num:1"]],
+    frame: ["Many times a second", "bolt.fill", "pink", ["fps", "Times a second", "value", "num:30"]],
+}
+
+fn make(table, kind) {
+    let spec = table[kind]
+    let made = {id: random.id(), kind, f: {}}
+    for f in spec[4] { made.f[f[0]] = f[2] == "value" ? (f[3] == "tool:later" ? newTool("later") : start(f[3])) : f[2] == "call" ? null : f[3] ?? null }
+    return made
+}
+fn newStep(kind) {
+    let table = steps[kind] == null ? drawSteps : steps
+    let made = make(table, kind)
+    for b in table[kind].slice(5) { made[b[0]] = [] }
+    return made
+}
+// Drawing steps share some names with others, so they are kept apart.
+fn newDraw(kind) { let made = make(drawSteps, kind); made.draw = true; return made }
+fn newPart(kind) {
+    let spec = parts[kind]
+    let made = make(parts, kind)
+    made.style = {}
+    made.on = {}
+    for e in spec[5] ?? [] { made.on[e[0]] = [] }
+    if spec[6] { made.parts = [] }
+    if spec[7] { made.other = [] }
+    return made
+}
+fn stepSpec(s) => s.draw ? drawSteps[s.kind] : steps[s.kind]
+fn newVariable(name, kind) => {id: random.id(), name, kind, start: match kind { "number" => number(0), "yes or no" => yes(false), "list" => listOf([]), "group" => group([]), _ => text("") }, keep: false}
+fn newProject(name) => {id: random.id().slice(0, 8), name, symbol: "star.fill", colors: ["#FF5E8A", "#7A4DFF"], build: 0, vars: [], actions: [], pieces: [], events: [], screens: [newScreen(name)], extra: ""}
+fn newScreen(name) => {id: random.id(), name, title: text(name), large: false, scroll: true, parts: []}

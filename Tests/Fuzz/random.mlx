@@ -1,0 +1,105 @@
+// Makes random App Builder projects from everything in the catalog, for the tests.
+import "catalog.mlx" as c
+import "writer.mlx" as w
+
+let nasty = ["", "score", "let", "if", "Übung", "123", "my list!", "\" + bad", "\${x}", "`", "\\", "a\nb", "// no", "*/", "ui", "print", "😀", "saved", "keep", "'", "}", "{", "§t0", "null", "say", "item_1"]
+fn some(l) => random.pick(l)
+fn chance(p) => random.float() < p
+
+fn value(p, locals, depth = 0) {
+    let kind = depth > 3 ? some(["text", "num", "bool", "var", "local", "none"]) : some(["text", "num", "bool", "var", "var", "local", "join", "sum", "check", "list", "group", "tool", "tool", "tool", "call", "run", "none", "gone"])
+    let more = fn() => value(p, locals, depth + 1)
+    if kind == "text" { return c.text(some(nasty)) }
+    if kind == "num" { return c.number(some([0, 1, -1, 3, 2.5, 1000000, -0.001])) }
+    if kind == "bool" { return c.yes(chance(0.5)) }
+    if kind == "var" { return p.vars.length == 0 ? c.none() : c.variable(some(p.vars).id) }
+    if kind == "local" { return locals.length == 0 ? c.text("x") : c.local(some(locals)) }
+    if kind == "join" { return c.join([more(), more(), c.text(some(nasty))]) }
+    if kind == "sum" { return c.sum(some(c.sums.keys()), more(), more()) }
+    if kind == "check" { return c.check(some(c.checks.keys()), more(), more()) }
+    if kind == "list" { return c.listOf([more(), more(), more()]) }
+    if kind == "group" { return c.group([[some(nasty), more()], ["title", more()]]) }
+    if kind == "tool" {
+        let t = c.newTool(some(c.tools.keys()))
+        for i in 0..t.args.length { if chance(0.7) { let kindOf = c.tools[t.name][3 + i][1]; if !kindOf.startsWith("choice") { t.args[i] = value(p, kindOf == "each" ? locals.concat([t.id]) : locals, depth + 1) } } }
+        return t
+    }
+    if kind == "call" {
+        let f = some(w.functions.values())
+        let args = {}
+        for q in f.params { if chance(0.8) { args[q.name] = c.callbacks.has(q.name) ? {t: "do", id: random.id(), steps: steps(p, locals, 3, false)} : more() } }
+        return c.call(f.name, args)
+    }
+    if kind == "run" {
+        if p.actions.length == 0 { return c.none() }
+        let a = some(p.actions)
+        let args = {}
+        for q in a.params { args[q.id] = more() }
+        return {t: "run", id: a.id, args}
+    }
+    // Something that was deleted.
+    return kind == "gone" ? c.variable("nobody") : c.none()
+}
+fn fillIn(made, spec, p, locals, depth) {
+    for f in spec[4] {
+        made.f[f[0]] = match f[2] {
+            "value" => value(p, locals, depth)
+            "var" => p.vars.length == 0 || chance(0.1) ? null : some(p.vars).id
+            "color" => some(["red", "accent", "#12AB34", "nonsense", "\" bad"])
+            "symbol" => some(["star.fill", "", "\"", "nope"])
+            "screen" => some(p.screens).id
+            "action" => p.actions.length == 0 ? null : {t: "run", id: some(p.actions).id, args: {}}
+            "piece" => p.pieces.length == 0 ? null : {id: some(p.pieces).id, args: {}}
+            "call" => { null }
+            "words" => some(nasty)
+            "code" => chance(0.5) ? "print(1)" : some(["} fn oops(", "let", "\"", "ui.text(\"fine\")", "x ="])
+            _ => chance(0.9) ? some(f[2].split(":")[1].split(",")) : "odd \" value"
+        }
+        if f[2] == "call" { let q = some(w.functions.values()); made.f[f[0]] = c.call(q.name, {}) }
+    }
+}
+fn steps(p, locals, depth, loop, draw = false) {
+    if depth > 5 { return [] }
+    return (0..random.int(0, 4)).map(fn(i) {
+        let isDraw = draw && chance(0.6)
+        // Stopping to wait or leaving the app would only slow the test down.
+        let kind = isDraw ? some(c.drawSteps.keys()) : some(c.steps.keys().filter(fn(k) => !(k in ["launch"])))
+        let made = isDraw ? c.newDraw(kind) : c.newStep(kind)
+        fillIn(made, isDraw ? c.drawSteps[kind] : c.steps[kind], p, locals, depth)
+        if !isDraw { for b in c.steps[kind].slice(5) { made[b[0]] = steps(p, locals.concat([made.id, made.id + "n", made.id + "p"]), depth + 1, true, draw) } }
+        return made
+    })
+}
+fn parts(p, locals, depth) {
+    if depth > 4 { return [] }
+    return (0..random.int(1, 4)).map(fn(i) {
+        let kind = some(c.parts.keys())
+        let made = c.newPart(kind)
+        fillIn(made, c.parts[kind], p, locals, depth)
+        for s in c.styles { if chance(0.2) { made.style[s[0]] = s[2] == "value" ? value(p, locals, 3) : s[2] == "color" ? some(["red", "bad"]) : some(s[2].split(":")[1].split(",")) } }
+        for e in made.on.keys() { made.on[e] = steps(p, locals.concat([made.id, made.id + "t", made.id + "c", made.id + "m"]), depth + 1, false, e == "draw") }
+        let mine = locals.concat([made.id, made.id + "n", made.id + "p"])
+        if made.parts != null { made.parts = parts(p, mine, depth + 1) }
+        if made.other != null { made.other = parts(p, mine, depth + 1) }
+        return made
+    })
+}
+fn makeOne() {
+    let p = c.newProject(some(nasty) || "App")
+    for i in 0..random.int(0, 5) {
+        let v = c.newVariable(some(nasty), some(["text", "number", "yes or no", "list", "group"]))
+        v.keep = chance(0.4)
+        if chance(0.3) { v.start = value(p, [], 2) }
+        p.vars.push(v)
+    }
+    for i in 0..random.int(0, 3) { p.actions.push({id: random.id(), name: some(nasty), params: (0..random.int(0, 3)).map(fn(j) => {id: random.id(), name: some(nasty)}), steps: []}) }
+    for i in 0..random.int(0, 2) { p.pieces.push({id: random.id(), name: some(nasty), params: [{id: random.id(), name: some(nasty)}], parts: []}) }
+    for i in 0..random.int(0, 2) { p.screens.push(c.newScreen(some(nasty))) }
+    for a in p.actions { a.steps = steps(p, a.params.map(fn(q) => q.id), 1, false) }
+    for q in p.pieces { q.parts = parts(p, q.params.map(fn(r) => r.id), 2) }
+    for s in p.screens { s.title = value(p, [s.id], 2); s.parts = parts(p, [s.id], 1) }
+    for k in c.events.keys() { if chance(0.4) { let id = random.id(); p.events.push({id, kind: k, value: c.number(some([1, 0, -5, 30])), steps: steps(p, [id], 1, false)}) } }
+    if chance(0.2) { p.extra = some(["fn extra() => 1", "broken (", "let q = \"", "use nothing"]) }
+    // Saved projects are JSON, so what is written must survive that.
+    return json.parse(json.stringify(p))
+}

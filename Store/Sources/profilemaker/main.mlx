@@ -3,10 +3,10 @@ use system, settings, files, fs, mdm, popups, ui
 
 let schema = settings.schema()
 let builtIn = {"Browser": "grid.browser", "Camera": "grid.camera", "Photos": "grid.photos", "Files": "grid.files", "GridStore": "grid.store", "Clock": "grid.clock", "Notes": "grid.notes", "Terminal": "grid.terminal", "Mellorix IDE": "grid.ide"}
-let store = {"2048": "mellors.tiles", "API Client": "mellors.apiclient", "Blocks": "mellors.blocks", "Breakout": "mellors.breakout", "Calculator": "mellors.calculator", "Color Lab": "mellors.colorlab", "Encoder": "mellors.encoder", "Expenses": "mellors.expenses", "Flashcards": "mellors.flashcards", "Habits": "mellors.habits",
-    "Interval Timer": "mellors.intervals", "JSON Tool": "mellors.jsontool", "Learn Mellorix": "mellors.learn", "Memory Match": "mellors.memory", "Messenger": "mellors.messenger", "Minesweeper": "mellors.minesweeper", "Paint": "mellors.paint", "Password Maker": "mellors.passwords", "Profile Maker": "mellors.profilemaker", "Recorder": "mellors.recorder", "Regex Tester": "mellors.regex",
-    "Snake": "mellors.snake", "Tasks": "mellors.tasks", "Tic Tac Toe": "mellors.tictactoe", "Unit Converter": "mellors.converter", "Weather": "mellors.weather"}
-let games = ["mellors.tiles", "mellors.blocks", "mellors.breakout", "mellors.memory", "mellors.minesweeper", "mellors.snake", "mellors.tictactoe"]
+let store = {"2048": "mellors.tiles", "API Client": "mellors.apiclient", "App Builder": "mellors.appbuilder", "Blocks": "mellors.blocks", "Breakout": "mellors.breakout", "Calculator": "mellors.calculator", "Color Lab": "mellors.colorlab", "Days Until": "mellors.daysuntil", "Encoder": "mellors.encoder", "Expenses": "mellors.expenses", "Flashcards": "mellors.flashcards", "Habits": "mellors.habits",
+    "Interval Timer": "mellors.intervals", "JSON Tool": "mellors.jsontool", "Learn Mellorix": "mellors.learn", "Loan Calculator": "mellors.loans", "Memory Match": "mellors.memory", "Messenger": "mellors.messenger", "Minesweeper": "mellors.minesweeper", "Paint": "mellors.paint", "Password Maker": "mellors.passwords", "Profile Maker": "mellors.profilemaker", "QR Maker": "mellors.qrmaker", "Recorder": "mellors.recorder", "Regex Tester": "mellors.regex",
+    "Snake": "mellors.snake", "Sudoku": "mellors.sudoku", "Tasks": "mellors.tasks", "Text Compare": "mellors.textcompare", "Tic Tac Toe": "mellors.tictactoe", "Unit Converter": "mellors.converter", "Weather": "mellors.weather", "Word Guess": "mellors.wordguess"}
+let games = ["mellors.tiles", "mellors.blocks", "mellors.breakout", "mellors.memory", "mellors.minesweeper", "mellors.snake", "mellors.sudoku", "mellors.tictactoe", "mellors.wordguess"]
 let sites = {
     "Social media": ["facebook.com", "instagram.com", "snapchat.com", "tiktok.com", "x.com", "twitter.com", "reddit.com", "discord.com", "threads.net", "pinterest.com"],
     "Video": ["youtube.com", "youtu.be", "netflix.com", "twitch.tv", "disneyplus.com", "hulu.com", "primevideo.com"],

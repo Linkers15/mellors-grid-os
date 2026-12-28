@@ -45,6 +45,7 @@ Programs that only print and ask questions also run on a computer, with `swift r
 [Run a model that knows Mellorix on your iPhone](docs/AI.md). It writes apps and device management profiles, and the IDE checks and repairs what you paste.
 
 - [Mellorix for beginners](Store/Sources/learn/guide.md): make your first app, no experience needed. Also in GridStore as Learn Mellorix
+- App Builder, in GridStore: put apps together from blocks, without writing code. It makes `.mgapp` and `.mlx` files, and checks each one before you get it
 - [Mellorix language guide](docs/MELLORIX.md)
 - [API reference](docs/API.md)
 - [Who can access what](docs/ACCESS.md)

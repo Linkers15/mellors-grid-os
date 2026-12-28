@@ -29,6 +29,35 @@
     },
     {
       "author": "Mellors",
+      "category": "Developer",
+      "description": "Make apps the way you make shortcuts: add screens, buttons and steps, and fill in the blanks. App Builder writes the Mellorix for you, runs your app, and saves it as an .mlx file or an .mgapp you can share. Includes blocks for everything apps can do in Grid OS, and ready-made examples to start from.",
+      "developerOnly": false,
+      "entry": "main.mlx",
+      "icon": {
+        "colors": [
+          "#FF5E8A",
+          "#7A4DFF"
+        ],
+        "file": "",
+        "symbol": "square.stack.3d.up.fill"
+      },
+      "id": "mellors.appbuilder",
+      "name": "App Builder",
+      "opens": [],
+      "path": "apps/mellors.appbuilder-1.0.0.mgapp",
+      "permissions": [
+        "installer.install",
+        "fs.write",
+        "fs.read",
+        "system.clipboard"
+      ],
+      "sha256": "234b8544fb94380a5b64dd26c90a480b248536fd13850dfed34066057bd00a1f",
+      "size": 121701,
+      "summary": "Build real apps by stacking blocks.",
+      "version": "1.0.0"
+    },
+    {
+      "author": "Mellors",
       "category": "Games",
       "description": "Turn and place falling shapes to fill whole rows. Clearing several at once scores more, and every ten rows it gets faster.",
       "developerOnly": false,
@@ -142,11 +171,37 @@
       "id": "mellors.converter",
       "name": "Unit Converter",
       "opens": [],
-      "path": "apps/mellors.converter-1.0.0.mgapp",
+      "path": "apps/mellors.converter-1.0.1.mgapp",
       "permissions": [],
-      "sha256": "b43ead1fb802840c74847d8d5e126ea6df4fa2494ebb4c79a07e6b1730b8e48f",
-      "size": 3885,
+      "sha256": "681963e9c80afcaec733367357db18baf1e0196a568272219c8abdd892e14574",
+      "size": 3892,
       "summary": "Length, weight, temperature and more.",
+      "version": "1.0.1"
+    },
+    {
+      "author": "Mellors",
+      "category": "Productivity",
+      "description": "Birthdays, holidays, exams and trips, with the days left on each and the next one on your Home Screen. Yearly events come round again by themselves.",
+      "developerOnly": false,
+      "entry": "main.mlx",
+      "icon": {
+        "colors": [
+          "#FF7AA8",
+          "#8A2BE2"
+        ],
+        "file": "",
+        "symbol": "calendar.badge.clock"
+      },
+      "id": "mellors.daysuntil",
+      "name": "Days Until",
+      "opens": [],
+      "path": "apps/mellors.daysuntil-1.0.0.mgapp",
+      "permissions": [
+        "notifications.post"
+      ],
+      "sha256": "68f591dfb04f190bdb1dd29d2355bc709b28496656f308f39637a158b6af514c",
+      "size": 4808,
+      "summary": "Count down to the days that matter.",
       "version": "1.0.0"
     },
     {
@@ -325,6 +380,30 @@
     },
     {
       "author": "Mellors",
+      "category": "Utilities",
+      "description": "Slide the amount, interest and years to see the monthly payment, the total interest and what is left each year. Switch to Savings to see money grow.",
+      "developerOnly": false,
+      "entry": "main.mlx",
+      "icon": {
+        "colors": [
+          "#4CC38A",
+          "#14614A"
+        ],
+        "file": "",
+        "symbol": "percent"
+      },
+      "id": "mellors.loans",
+      "name": "Loan Calculator",
+      "opens": [],
+      "path": "apps/mellors.loans-1.0.0.mgapp",
+      "permissions": [],
+      "sha256": "331fd7865930a3390301ab5744ffc3cda935c5a4dac846b6f5d798fb64996059",
+      "size": 3993,
+      "summary": "What a loan costs, and what saving earns.",
+      "version": "1.0.0"
+    },
+    {
+      "author": "Mellors",
       "category": "Games",
       "description": "Turn over two cards at a time and remember what you saw. Three sizes, with your best result for each.",
       "developerOnly": false,
@@ -466,15 +545,41 @@
       "id": "mellors.profilemaker",
       "name": "Profile Maker",
       "opens": [],
-      "path": "apps/mellors.profilemaker-1.0.0.mgapp",
+      "path": "apps/mellors.profilemaker-1.0.1.mgapp",
       "permissions": [
         "fs.write",
         "fs.read",
         "system.clipboard"
       ],
-      "sha256": "ea958ce4093dc21aa2f9b6146f441770f60538ccda015914bf3178dbe5bb39f0",
-      "size": 17251,
+      "sha256": "ff820562e30bbda67557104630a2a6ea65fcdef163c30d4d185fddc74501c872",
+      "size": 17531,
       "summary": "Build a management profile by tapping.",
+      "version": "1.0.1"
+    },
+    {
+      "author": "Mellors",
+      "category": "Utilities",
+      "description": "Turn text, web addresses, Wi-Fi details, an email or a phone number into a QR code that any phone can scan. Everything happens on your device.",
+      "developerOnly": false,
+      "entry": "main.mlx",
+      "icon": {
+        "colors": [
+          "#4A4E69",
+          "#1B1D2A"
+        ],
+        "file": "",
+        "symbol": "qrcode"
+      },
+      "id": "mellors.qrmaker",
+      "name": "QR Maker",
+      "opens": [],
+      "path": "apps/mellors.qrmaker-1.0.0.mgapp",
+      "permissions": [
+        "system.clipboard"
+      ],
+      "sha256": "d18cc65f5844b75f8061e38301f18115ac94f034ce3904030160bdf3f47c89db",
+      "size": 10067,
+      "summary": "Make QR codes without the internet.",
       "version": "1.0.0"
     },
     {
@@ -555,8 +660,32 @@
     },
     {
       "author": "Mellors",
+      "category": "Games",
+      "description": "Puzzles are made on your phone, always with exactly one solution. Three levels, pencil marks, hints and a check for mistakes. Your puzzle is kept when you leave.",
+      "developerOnly": false,
+      "entry": "main.mlx",
+      "icon": {
+        "colors": [
+          "#FFB84D",
+          "#B35C00"
+        ],
+        "file": "",
+        "symbol": "square.grid.3x3.fill"
+      },
+      "id": "mellors.sudoku",
+      "name": "Sudoku",
+      "opens": [],
+      "path": "apps/mellors.sudoku-1.0.0.mgapp",
+      "permissions": [],
+      "sha256": "651c0b7e109695f68748e6c621d1552828ddefd3179190471040c220f93fe3ae",
+      "size": 6408,
+      "summary": "A new puzzle every time.",
+      "version": "1.0.0"
+    },
+    {
+      "author": "Mellors",
       "category": "Productivity",
-      "description": "Keep lists of things to do, set how important they are and when they are due, and get a reminder on the day.",
+      "description": "Keep lists of things to do, set how important they are and when they are due, and get a reminder at any time you choose, even while Grid OS is closed.",
       "developerOnly": false,
       "entry": "main.mlx",
       "icon": {
@@ -570,13 +699,39 @@
       "id": "mellors.tasks",
       "name": "Tasks",
       "opens": [],
-      "path": "apps/mellors.tasks-1.0.0.mgapp",
+      "path": "apps/mellors.tasks-1.1.0.mgapp",
       "permissions": [
         "notifications.post"
       ],
-      "sha256": "2e8f5022f4a6db1face4734373711d5a1742a8a336411fedd49c712c4ea86fca",
-      "size": 5383,
+      "sha256": "95ca5ab1658bd0bcb7e88b1ab06b25fb5b471338321723ad8ea4766f89ab8848",
+      "size": 6464,
       "summary": "To-dos with priorities, dates and reminders.",
+      "version": "1.1.0"
+    },
+    {
+      "author": "Mellors",
+      "category": "Developer",
+      "description": "Paste two versions of a text or program to see which lines were added, removed or kept.",
+      "developerOnly": false,
+      "entry": "main.mlx",
+      "icon": {
+        "colors": [
+          "#5BC0BE",
+          "#1C5D73"
+        ],
+        "file": "",
+        "symbol": "arrow.left.arrow.right.square.fill"
+      },
+      "id": "mellors.textcompare",
+      "name": "Text Compare",
+      "opens": [],
+      "path": "apps/mellors.textcompare-1.0.0.mgapp",
+      "permissions": [
+        "system.clipboard"
+      ],
+      "sha256": "429e8d7c8da8d8032ce20212b90e8eeb6b4aea1c580d08b3287aed30a3d62c0c",
+      "size": 4628,
+      "summary": "See exactly what changed between two texts.",
       "version": "1.0.0"
     },
     {
@@ -651,6 +806,30 @@
       "sha256": "c22565c43ab19834dba232f3d616a8ecd32e5889b9d43514c0c44580a19ca8f3",
       "size": 4275,
       "summary": "Today and the week ahead, for any city.",
+      "version": "1.0.0"
+    },
+    {
+      "author": "Mellors",
+      "category": "Games",
+      "description": "Green letters are in the right place, yellow ones are somewhere else in the word. Play as many as you like and keep your streak going.",
+      "developerOnly": false,
+      "entry": "main.mlx",
+      "icon": {
+        "colors": [
+          "#6AAA64",
+          "#38602F"
+        ],
+        "file": "",
+        "symbol": "character.square.fill"
+      },
+      "id": "mellors.wordguess",
+      "name": "Word Guess",
+      "opens": [],
+      "path": "apps/mellors.wordguess-1.0.0.mgapp",
+      "permissions": [],
+      "sha256": "15e98e011a9ef86dd336c789fe40219b060cd2bf75dca8b80962ebc83098a941",
+      "size": 7234,
+      "summary": "Six tries to find the five-letter word.",
       "version": "1.0.0"
     }
   ],

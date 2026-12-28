@@ -1,0 +1,63 @@
+use system, files, gfx, popups, ui
+
+var d = files.exists("last.json") ? json.parse(files.read("last.json")) : {mode: "Loan", amount: 20000, rate: 5, years: 5, monthly: 200, start: 1000}
+fn save() { files.write("last.json", json.stringify(d)) }
+fn money(x) { let t = math.abs(x).fixed(2); let parts = t.split("."); return (x < 0 ? "-" : "") + parts[0].matches("^\\d{1,3}(?=(\\d{3})*$)|\\d{3}").map(fn(m) => m[0]).join(",") + "." + parts[1] }
+
+fn payment() {
+    let r = d.rate / 1200
+    let n = d.years * 12
+    return r == 0 ? d.amount / n : d.amount * r / (1 - (1 + r) ** -n)
+}
+// What is owed or saved at the end of each year.
+fn course() {
+    let r = d.rate / 1200
+    let out = []
+    var x = d.mode == "Loan" ? d.amount : d.start
+    let pay = payment()
+    for y in 1..=d.years {
+        for m in 0..12 { x = d.mode == "Loan" ? x * (1 + r) - pay : x * (1 + r) + d.monthly }
+        out.push(math.max(0, x))
+    }
+    return out
+}
+view Slide(name, key, text, low, high, step) {
+    ui.column(padding: 12, gap: 6, onTap: fn() {
+        let t = popups.prompt(name, value: str(d[key]))
+        if t != null { d[key] = num(t.replace(",", ""), d[key]).clamp(low, high * 10); if key == "years" { d.years = math.max(1, d.years.round().clamp(1, 50)) }; save() }
+    }) {
+        ui.row { ui.text(name); ui.spacer(); ui.text(text, weight: "semibold") }
+        ui.slider(d[key], fn(v) { d[key] = v; save() }, min: low, max: math.max(high, d[key]), step: step)
+    }
+}
+
+ui.run(view() {
+    let loan = d.mode == "Loan"
+    let list = course()
+    ui.screen("Loan Calculator") {
+        ui.picker(d.mode, ["Loan", "Savings"], fn(v) { d.mode = v; save() }, style: "segments")
+        ui.card {
+            if loan {
+                let pay = payment()
+                ui.text("Each month", color: "muted")
+                ui.text(money(pay), size: 42, weight: "bold")
+                ui.text("${money(pay * d.years * 12)} in all, of which ${money(pay * d.years * 12 - d.amount)} interest", size: 14, color: "muted")
+            } else {
+                let paid = d.start + d.monthly * d.years * 12
+                ui.text("After ${d.years} year${d.years == 1 ? "" : "s"}", color: "muted")
+                ui.text(money(list.last), size: 42, weight: "bold")
+                ui.text("${money(paid)} paid in, ${money(list.last - paid)} earned", size: 14, color: "muted")
+            }
+        }
+        ui.section(footer: "Tap a line to type an exact number.") {
+            if loan { Slide("Amount", "amount", money(d.amount), 500, 500000, 500) } else { Slide("Start with", "start", money(d.start), 0, 100000, 100); Slide("Add each month", "monthly", money(d.monthly), 0, 5000, 10) }
+            Slide("Interest a year", "rate", "${d.rate.round(2)}%", 0, 25, 0.1)
+            Slide("Years", "years", str(d.years), 1, 40, 1)
+        }
+        let top = math.max(1, list.max(), loan ? d.amount : 0)
+        ui.column(align: "center", width: "fill") {
+            gfx.canvas(340, 150, draw: fn(c) { let w = 340 / list.length; for i, v in list { let h = v / top * 140; gfx.rect(i * w + 1, 150 - h, math.max(1, w - 2), h, loan ? "orange" : "green", radius: 3) } })
+        }
+        ui.section(loan ? "Left to pay" : "Saved") { for i, v in list { ui.item("Year ${i + 1}", key: "${i}", value: money(v)) } }
+    }
+})

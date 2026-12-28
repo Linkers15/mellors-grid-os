@@ -1,0 +1,66 @@
+use system, files, popups, ui
+
+var before = files.exists("a") ? files.read("a") : "use ui\n\nvar count = 0\n\nui.text(\"Hello\")"
+var after = files.exists("b") ? files.read("b") : "use ui, files\n\nvar count = 0\n\nui.text(\"Hello!\")\nui.divider()"
+var tab = "before"
+var spaces = false
+
+fn save() { files.write("a", before); files.write("b", after) }
+system.on("background", save)
+fn paste() { try { let t = system.paste(); if t { if tab == "before" { before = t } else { after = t }; save() } } catch e { popups.alert("Cannot paste", e.message) } }
+
+// The longest run of lines both texts share, in order, is what was kept. The rest was added or removed.
+fn compare() {
+    let a = before.split("\n")
+    let b = after.split("\n")
+    let same = fn(x, y) => spaces ? x.trim() == y.trim() : x == y
+    var top = 0
+    while top < a.length && top < b.length && same(a[top], b[top]) { top += 1 }
+    var end = 0
+    while end < a.length - top && end < b.length - top && same(a[a.length - 1 - end], b[b.length - 1 - end]) { end += 1 }
+    let x = a.slice(top, a.length - end)
+    let y = b.slice(top, b.length - end)
+    let out = a.slice(0, top).map(fn(l) => [" ", l])
+    if x.length * y.length > 250000 { for l in x { out.push(["-", l]) }; for l in y { out.push(["+", l]) } } else {
+        let table = (0..=x.length).map(fn(i) => (0..=y.length).map(fn(j) => 0))
+        for i in 1..=x.length { for j in 1..=y.length { table[i][j] = same(x[i - 1], y[j - 1]) ? table[i - 1][j - 1] + 1 : math.max(table[i - 1][j], table[i][j - 1]) } }
+        let found = []
+        var i = x.length
+        var j = y.length
+        while i > 0 || j > 0 {
+            if i > 0 && j > 0 && same(x[i - 1], y[j - 1]) { found.push([" ", y[j - 1]]); i -= 1; j -= 1 } else if j > 0 && (i == 0 || table[i][j - 1] >= table[i - 1][j]) { found.push(["+", y[j - 1]]); j -= 1 } else { found.push(["-", x[i - 1]]); i -= 1 }
+        }
+        for l in found.reverse() { out.push(l) }
+    }
+    for l in b.slice(b.length - end) { out.push([" ", l]) }
+    return out
+}
+fn result() {
+    save()
+    let lines = compare()
+    var only = false
+    let added = lines.filter(fn(l) => l[0] == "+").length
+    let removed = lines.filter(fn(l) => l[0] == "-").length
+    ui.push(view() {
+        ui.screen("Changes", actions: [{title: only ? "Show all" : "Only changes", action: fn() { only = !only }}]) {
+            ui.row(gap: 14) { ui.text("+${added} added", color: "green", weight: "semibold"); ui.text("−${removed} removed", color: "red", weight: "semibold") }
+            if added + removed == 0 { ui.empty("equal.circle", "No differences") }
+            ui.column(gap: 0, width: "fill") {
+                let shown = only ? lines.filter(fn(l) => l[0] != " ") : lines
+                for i, l in shown.slice(0, 600) { ui.text(l[0] + " " + l[1], key: "${i}", mono: true, size: 12, width: "fill", padding: 3, color: l[0] == "+" ? "green" : l[0] == "-" ? "red" : "text", bg: l[0] == "+" ? "#30D15822" : l[0] == "-" ? "#FF453A22" : "clear") }
+            }
+            if lines.length > 600 { ui.text("Showing the first 600 lines.", color: "muted", size: 13) }
+        }
+    })
+}
+
+ui.run(view() {
+    ui.screen("Text Compare", scroll: false, actions: [{symbol: "doc.on.clipboard", title: "Paste", action: paste}, {symbol: "arrow.left.arrow.right", title: "Swap", action: fn() { let t = before; before = after; after = t }}]) {
+        ui.row(padding: 10) { ui.picker(tab, [{value: "before", label: "Before"}, {value: "after", label: "After"}], fn(v) { tab = v }, style: "segments") }
+        if tab == "before" { ui.code(before, fn(v) { before = v }, key: "a", plain: true, grow: true) } else { ui.code(after, fn(v) { after = v }, key: "b", plain: true, grow: true) }
+        ui.column(padding: 10, gap: 6) {
+            ui.item("Ignore spaces at the ends") { ui.toggle(spaces, fn(v) { spaces = v }) }
+            ui.button("Compare", result, width: "fill")
+        }
+    }
+})

@@ -3,7 +3,7 @@ import Foundation
 /// Tries a program out: compiles it, opens it, then presses, types and drags everything it shows.
 /// Finds mistakes that only appear when code runs.
 enum ProgramTest {
-    static func run(_ source: String, name: String) throws -> [String] {
+    static func run(_ source: String, name: String, patience: Double = Double(ProcessInfo.processInfo.environment["MLX_PATIENCE"] ?? "") ?? 5) throws -> [String] {
         do { _ = try Parser.parse(source, file: name) } catch let e as MLXError { return ["compile: \(e)"] }
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("mlx-" + UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -28,7 +28,7 @@ enum ProgramTest {
             // Having no network here is not the program's mistake.
             for o in p.output where o.hasPrefix("⚠️") && !o.contains("HTTPError") { note("runtime: " + o.dropFirst(3)) }
         }
-        guard p.settle(5) || p.isFinished else { p.kill(); return ["runtime: the program hangs"] }
+        guard p.settle(patience) || p.isFinished else { p.kill(); return ["runtime: the program hangs"] }
         if h.frame(p) == nil {
             p.kill()
             if let failure { return failure.kind == "HTTPError" ? [] : ["runtime: \(failure)"] }
@@ -66,7 +66,7 @@ enum ProgramTest {
                 guard !events.isEmpty else { break }
                 let (e, a) = events[step % events.count]
                 p.send(e, a)
-                guard p.settle(5) else { note(p.isFinished ? "runtime: \(failure.map { "\($0)" } ?? "closed itself")" : "runtime: an action hangs"); break rounds }
+                guard p.settle(patience) else { note(p.isFinished ? "runtime: \(failure.map { "\($0)" } ?? "closed itself")" : "runtime: an action hangs"); break rounds }
             }
             // Lets timers and loops run for a moment.
             Thread.sleep(forTimeInterval: round == 0 ? 1.1 : 0.1)

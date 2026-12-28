@@ -154,6 +154,58 @@ final class NewStoreAppTests: XCTestCase {
         XCTAssertEqual(try inside("intervals", "plan = [10, 5, 3]\nprint(length())\nstart()\nprint(stages.map(fn(s) => s.name).join(\",\"))\nends = time.now() - 11000\ntick()\nprint(stages[at].name)"), ["40", "Get ready,Work,Rest,Work,Rest,Work", "Rest"])
     }
 
+    func testQRCodesHaveTheRightShape() throws {
+        // Printed for scripts/check-qr.py, which reads them with a real decoder.
+        let o = try inside("qrmaker", #"""
+        for t in ["A", "https://github.com/Linkers15", "Grüße 😀 from Grid OS", "WIFI:T:WPA;S:Home;P:p\\;w;;", "x".repeat(62), "y".repeat(120), "z".repeat(150), "q".repeat(178), "long ".repeat(42)] { print(json.stringify({text: t, rows: make(t).map(fn(r) => r.map(fn(c) => c ? "1" : "0").join(""))})) }
+        print(make("x".repeat(400)))
+        """#)
+        XCTAssertEqual(o.last, "null"); XCTAssertEqual(o.count, 10)
+        try o.dropLast().joined(separator: "\n").write(toFile: repo + "/.build/qr.jsonl", atomically: true, encoding: .utf8)
+        let sizes = try o.dropLast().map { try JSON.parse($0)["rows"].array!.count }
+        XCTAssertEqual(sizes, [21, 29, 25, 25, 33, 45, 49, 53, 57])
+    }
+    func testSudokuHasOneSolution() throws {
+        XCTAssertEqual(try inside("sudoku", """
+        level = "Medium"
+        create()
+        let g = game
+        print(g.now.filter(fn(v) => v == 0).length > 35, g.answer.every(fn(v, i) => seen[i].every(fn(j) => g.answer[j] != v)), solutions(g.start.copy(), {left: 200000}))
+        picked = g.start.indexOf(0)
+        put(g.answer[picked])
+        print(game.now[picked] == g.answer[picked], done())
+        game.now = g.answer.copy()
+        print(done())
+        """).suffix(3), ["true true 1", "true false", "true"])
+    }
+    func testWordGuessMarks() throws {
+        XCTAssertEqual(try inside("wordguess", "answer = \"apple\"\nprint(marks(\"apple\").join(\",\"), marks(\"paper\").join(\",\"), marks(\"ppppp\").join(\",\"))\nprint(words.length > 300, words.every(fn(w) => w.test(\"^[a-z]{5}$\")), words.unique().length == words.length)"),
+                       ["right,right,right,right,right near,near,right,near,no no,right,right,no,no", "true true true"])
+    }
+    func testTextCompare() throws {
+        XCTAssertEqual(try inside("textcompare", "before = \"a\\nb\\nc\\nd\"\nafter = \"a\\nx\\nc\\nd\\ne\"\nprint(compare().map(fn(l) => l[0] + l[1]).join(\"|\"))\nbefore = after\nprint(compare().every(fn(l) => l[0] == \" \"))"), [" a|-b|+x| c| d|+e", "true"])
+    }
+    func testLoansAndDays() throws {
+        XCTAssertEqual(try inside("loans", "d = {mode: \"Loan\", amount: 20000, rate: 5, years: 5, monthly: 100, start: 1000}\nprint(money(payment()), money(course().last), money(1234567.5), money(12))\nd.mode = \"Savings\"\nd.rate = 0\nprint(money(course().last))"), ["377.42 0.00 1,234,567.50 12.00", "7,000.00"])
+        XCTAssertEqual(try inside("daysuntil", "let t = time.now()\nlet e = {date: t - 86400000, yearly: true}\nprint(days(e) > 360, words({date: t, yearly: false}), words({date: t + 2 * 86400000, yearly: false}), words({date: t - 3 * 86400000, yearly: false}))"), ["true Today! 2 days 3 days ago"])
+    }
+    func testTaskRemindersAtAnyTime() throws {
+        let t = try open("tasks")
+        t.change("input", "Call"); t.submit(); t.tap("Call"); t.tap("1 min")
+        var n = try XCTUnwrap(g.k.scheduledList("mellors.tasks").first)
+        XCTAssertEqual(n.title, "Call"); XCTAssertEqual((n.time - GridFS.now()) / 1000, 60, accuracy: 5)
+        // It really arrives.
+        g.k.fireScheduled(n.time + 10); XCTAssertTrue(g.h.has("banner Call"))
+        // Any time on any day.
+        t.tap("Tomorrow"); let c = Calendar.current
+        let pickers = { () -> [ViewNode] in var o: [ViewNode] = []; _ = t.tree.find { if $0.kind == "date" { o.append($0) }; return false }; return o }
+        let at = c.date(bySettingHour: 18, minute: 45, second: 0, of: Date())!
+        t.p.send(pickers().last!.handlers["onChange"]!, [.num(at.timeIntervalSince1970 * 1000)]); t.p.settle()
+        n = try XCTUnwrap(g.k.scheduledList("mellors.tasks").first); let d = Date(timeIntervalSince1970: n.time / 1000)
+        XCTAssertEqual([c.component(.hour, from: d), c.component(.minute, from: d)], [18, 45]); XCTAssertTrue(c.isDateInTomorrow(d))
+        t.p.send(pickers().first!.handlers["onChange"]!, [.num((Date().timeIntervalSince1970 + 5 * 86400) * 1000)]); t.p.settle()
+        n = try XCTUnwrap(g.k.scheduledList("mellors.tasks").first); XCTAssertEqual(c.component(.minute, from: Date(timeIntervalSince1970: n.time / 1000)), 45, "changing the day keeps the time")
+    }
     func testBeginnersGuide() throws {
         let guide = try String(contentsOfFile: repo + "/Store/Sources/learn/guide.md", encoding: .utf8)
         let programs = guide.components(separatedBy: "```").enumerated().filter { $0.offset % 2 == 1 }.map { String($0.element.dropFirst("mellorix\n".count)) }

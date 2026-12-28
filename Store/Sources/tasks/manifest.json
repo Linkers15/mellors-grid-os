@@ -1,11 +1,11 @@
 {
   "id": "mellors.tasks",
   "name": "Tasks",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "Mellors",
   "summary": "To-dos with priorities, dates and reminders.",
   "category": "Productivity",
-  "description": "Keep lists of things to do, set how important they are and when they are due, and get a reminder on the day.",
+  "description": "Keep lists of things to do, set how important they are and when they are due, and get a reminder at any time you choose, even while Grid OS is closed.",
   "icon": {
     "symbol": "checklist",
     "colors": [

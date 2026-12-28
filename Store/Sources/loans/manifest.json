@@ -1,0 +1,17 @@
+{
+  "id": "mellors.loans",
+  "name": "Loan Calculator",
+  "version": "1.0.0",
+  "author": "Mellors",
+  "summary": "What a loan costs, and what saving earns.",
+  "category": "Utilities",
+  "description": "Slide the amount, interest and years to see the monthly payment, the total interest and what is left each year. Switch to Savings to see money grow.",
+  "icon": {
+    "symbol": "percent",
+    "colors": [
+      "#4CC38A",
+      "#14614A"
+    ]
+  },
+  "permissions": []
+}

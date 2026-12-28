@@ -1,7 +1,7 @@
 {
   "id": "mellors.converter",
   "name": "Unit Converter",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "Mellors",
   "summary": "Length, weight, temperature and more.",
   "category": "Utilities",

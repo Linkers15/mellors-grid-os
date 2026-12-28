@@ -1,0 +1,17 @@
+{
+  "id": "mellors.sudoku",
+  "name": "Sudoku",
+  "version": "1.0.0",
+  "author": "Mellors",
+  "summary": "A new puzzle every time.",
+  "category": "Games",
+  "description": "Puzzles are made on your phone, always with exactly one solution. Three levels, pencil marks, hints and a check for mistakes. Your puzzle is kept when you leave.",
+  "icon": {
+    "symbol": "square.grid.3x3.fill",
+    "colors": [
+      "#FFB84D",
+      "#B35C00"
+    ]
+  },
+  "permissions": []
+}

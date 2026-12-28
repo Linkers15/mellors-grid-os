@@ -30,7 +30,7 @@ fn show(x) {
     return str(x.round(size >= 100 ? 2 : size >= 1 ? 4 : 6))
 }
 fn save() { files.write("last.json", json.stringify({kind, from})) }
-try { let last = json.parse(files.read("last.json")); if kinds[last.kind]?[last.from] != null { kind = last.kind; from = last.from } } catch { }
+try { let last = json.parse(files.read("last.json")); if (kinds[last.kind] ?? {})[last.from] != null { kind = last.kind; from = last.from } } catch { }
 
 ui.run(view() {
     let x = num(typed.replace(",", "."), null)

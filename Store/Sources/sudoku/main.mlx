@@ -1,0 +1,107 @@
+use system, files, popups, gfx, ui
+
+let clear = {Easy: 38, Medium: 46, Hard: 52}
+var level = "Easy"
+var game = null         // {start, answer, now, notes, seconds}
+var picked = 40
+var pencil = false
+var busy = false
+var began = time.now()
+
+fn row(i) => math.floor(i / 9)
+fn box(i) => math.floor(row(i) / 3) * 3 + math.floor(i % 9 / 3)
+let seen = (0..81).map(fn(i) => [...0..81].filter(fn(j) => i != j && (row(i) == row(j) || i % 9 == j % 9 || box(i) == box(j))))
+fn options(b, i) { let used = seen[i].map(fn(j) => b[j]); return [...1..10].filter(fn(n) => !(n in used)) }
+
+// Counts solutions, but stops at two: that is enough to know there is not exactly one.
+fn solutions(b, budget) {
+    budget.left -= 1
+    if budget.left < 0 { return 2 }
+    var at = null
+    var few = null
+    for i, v in b { if v == 0 { let o = options(b, i); if few == null || o.length < few.length { at = i; few = o; if o.length < 2 { break } } } }
+    if at == null { return 1 }
+    var n = 0
+    for v in few {
+        b[at] = v
+        n += solutions(b, budget)
+        if n > 1 { break }
+    }
+    b[at] = 0
+    return n
+}
+fn mix(groups) => random.shuffle([0, 1, 2]).map(fn(g) => random.shuffle([0, 1, 2]).map(fn(x) => g * 3 + x)).flat()
+fn create() {
+    busy = true
+    ui.redraw()
+    // Any solved grid can be turned into another by swapping rows, columns and digits.
+    let rows = mix(0)
+    let columns = mix(0)
+    let digits = random.shuffle([...1..10])
+    let answer = (0..81).map(fn(i) { let r = rows[row(i)]; let c = columns[i % 9]; return digits[(r * 3 + math.floor(r / 3) + c) % 9] })
+    let b = answer.copy()
+    var gone = 0
+    for i in random.shuffle([...0..81]) {
+        if gone >= clear[level] { break }
+        let v = b[i]
+        b[i] = 0
+        if options(b, i).length == 1 || solutions(b.copy(), {left: 120}) == 1 { gone += 1 } else { b[i] = v }
+    }
+    game = {start: b.copy(), answer, now: b, notes: (0..81).map(fn(i) => []), seconds: 0, level}
+    began = time.now()
+    busy = false
+    save()
+}
+fn save() { if game != null { game.seconds += math.floor((time.now() - began) / 1000); began = time.now(); files.write("game.json", json.stringify(game)) } }
+fn done() => game != null && game.now == game.answer
+fn put(n) {
+    if game == null || game.start[picked] != 0 || done() { return }
+    system.haptic("select")
+    if pencil && n != 0 {
+        if game.now[picked] == 0 && !game.notes[picked].remove(n) { game.notes[picked].push(n) }
+    } else {
+        game.now[picked] = game.now[picked] == n ? 0 : n
+        game.notes[picked] = []
+        if n != 0 { for j in seen[picked] { game.notes[j].remove(n) } }
+        if done() { system.haptic("success") }
+    }
+    save()
+}
+fn hint() { if game != null && game.start[picked] == 0 { game.now[picked] = game.answer[picked]; game.notes[picked] = []; save() } }
+fn clash(i) => game.now[i] != 0 && seen[i].some(fn(j) => game.now[j] == game.now[i])
+fn touch(e) { if e.type == "down" { let x = math.floor(e.x / 38); let y = math.floor(e.y / 38); if x >= 0 && x < 9 && y >= 0 && y < 9 { picked = y * 9 + x } } }
+
+try { game = json.parse(files.read("game.json")); level = game.level } catch { }
+if game == null { system.after(0, create) }
+system.on("background", save)
+
+ui.run(view() {
+    ui.screen("Sudoku", scroll: false, actions: [{symbol: "lightbulb", title: "Hint", action: hint}, {symbol: "plus", title: "New puzzle", action: fn() {
+        let i = popups.choose("New puzzle", clear.keys())
+        if i != null { level = clear.keys()[i]; create() }
+    }}]) {
+        if busy || game == null { ui.column(grow: true, align: "center", padding: 60, gap: 14) { ui.spinner(); ui.text("Making a puzzle…", color: "muted") }; return }
+        ui.column(grow: true, gap: 14, padding: 12, align: "center") {
+            ui.row { ui.text(level, weight: "semibold"); ui.spacer(); ui.text(done() ? "Solved!" : "${game.now.filter(fn(v) => v == 0).length} to go", color: done() ? "green" : "muted", weight: "semibold") }
+            gfx.canvas(342, 342, onTouch: touch, draw: fn(c) {
+                gfx.rect(0, 0, 342, 342, "card", radius: 6)
+                let same = game.now[picked]
+                for i in 0..81 {
+                    let x = i % 9 * 38
+                    let y = row(i) * 38
+                    if i == picked { gfx.rect(x, y, 38, 38, "#4DA3FF88") } else if same != 0 && game.now[i] == same { gfx.rect(x, y, 38, 38, "#4DA3FF44") } else if i in seen[picked] { gfx.rect(x, y, 38, 38, "#8888881C") }
+                    if game.now[i] != 0 { gfx.text(str(game.now[i]), x + 19, y + 19, clash(i) ? "red" : game.start[i] != 0 ? "text" : "accent", size: 22, weight: game.start[i] != 0 ? "semibold" : "regular", align: "center") } else {
+                        for n in game.notes[i] { gfx.text(str(n), x + 7 + (n - 1) % 3 * 12, y + 8 + math.floor((n - 1) / 3) * 11, "muted", size: 9, align: "center") }
+                    }
+                }
+                for i in 0..=9 { let w = i % 3 == 0 ? 2 : 0.5; gfx.line(i * 38, 0, i * 38, 342, "muted", width: w); gfx.line(0, i * 38, 342, i * 38, "muted", width: w) }
+            })
+            ui.grid(5, gap: 8) {
+                for n in 1..10 { ui.stack(key: "${n}", height: 50, width: "fill", radius: 12, bg: "card", opacity: game.now.filter(fn(v) => v == n).length >= 9 ? 0.3 : 1, onTap: fn() { put(n) }) { ui.text(n, size: 24) } }
+                ui.stack(height: 50, width: "fill", radius: 12, bg: "card", onTap: fn() { put(0) }) { ui.icon("delete.left", size: 20) }
+            }
+            ui.picker(pencil, [{value: false, label: "Pen"}, {value: true, label: "Pencil"}], fn(v) { pencil = v }, style: "segments")
+            if done() { ui.button("Another one", create) }
+        }
+    }
+})

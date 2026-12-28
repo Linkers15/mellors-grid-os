@@ -52,6 +52,7 @@
 |---|---|---|
 | `apps.check(source)` | `system.info` | Checks Mellorix code without running it. Returns null, or `{message, line}`. |
 | `apps.docs()` | `system.info` | Every API function with its signature, for editors and help. |
+| `apps.extract(answer)` | `system.info` | The code in an AI model's answer, without the talk around it. |
 | `apps.goHome()` | `apps.launch` | Shows the Home Screen. |
 | `apps.kill(pid)` | `apps.manage` | Force closes a program. Kernel programs cannot be closed. |
 | `apps.launch(id, args?)` | `apps.launch` | Opens an app, optionally passing it data. |

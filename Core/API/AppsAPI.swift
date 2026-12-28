@@ -49,6 +49,7 @@ enum AppsAPI {
             let r = Repair.fix(try a.str(0))
             return Value(["source": .str(r.source), "changes": JSON(r.changes), "error": r.error.map { ["message": .str($0.message), "line": JSON($0.line)] } ?? .null])
         }
+        b.add("apps", "extract(answer)", .systemInfo, "The code in an AI model's answer, without the talk around it.") { _, a in .str(Repair.extract(try a.str(0))) }
         b.add("apps", "uses(source)", .systemInfo, "The capabilities some code would need.") { _, a in
             Value(.arr(APIRegistry.capabilities(try Parser.parse(try a.str(0), file: "").usage, certain: false).map { ["capability": .str($0.rawValue), "title": .str($0.title), "user": .str($0.access(.user).rawValue), "script": .str($0.access(.script).rawValue)] }))
         }

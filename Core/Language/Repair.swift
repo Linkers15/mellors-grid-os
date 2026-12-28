@@ -6,6 +6,18 @@ import Foundation
 enum Repair {
     struct Result { let source: String; let changes: [String]; let error: MLXError? }
 
+    /// Finds the code in an AI model's answer, which may talk before and after it and forget a ``` mark.
+    static func extract(_ answer: String) -> String {
+        let text = answer.replacingOccurrences(of: "\r\n", with: "\n"), parts = text.components(separatedBy: "```")
+        func body(_ s: String) -> String { s.replacingOccurrences(of: "^[a-zA-Z]*[ \\t]*\\n", with: "", options: .regularExpression) }
+        if parts.count >= 3 { return parts.enumerated().filter { $0.offset % 2 == 1 }.map { body($0.element) }.max { $0.count < $1.count }!.trimmingCharacters(in: .whitespacesAndNewlines) + "\n" }
+        // One mark, or none: start at the first line that looks like code.
+        var lines = text.components(separatedBy: "\n")
+        if let first = lines.firstIndex(where: { $0.range(of: "^\\s*(use\\s+[a-z]+(\\s*,|\\s*$)|import\\s+\"|(let|var|const)\\s+\\w+\\s*=|(fn|view|function)\\s+\\w+\\s*[({]|ui\\.run|//|\\{\\s*$|\\{\\s*\")", options: .regularExpression) != nil }) { lines.removeFirst(first) }
+        if let end = lines.firstIndex(where: { $0.hasPrefix("```") }) { lines = Array(lines[..<end]) }
+        return lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines) + "\n"
+    }
+
     static func fix(_ source: String, file: String = "") -> Result {
         var changes: [String] = []
         func note(_ s: String) { if !changes.contains(s) { changes.append(s) } }
@@ -43,7 +55,7 @@ enum Repair {
         ("\\.(?:toLowerCase|toLower|lowercased|lowercase)\\(", ".lower(", "Changed other words for small letters to 'lower'"), ("\\.includes\\(", ".contains(", "Changed 'includes' to 'contains'"), ("\\.append\\(", ".push(", "Changed 'append' to 'push'"), ("(\\w[\\w.]*)\\.toString\\(\\)", "str($1)", "Changed 'toString' to 'str'"),
         ("\\.splice\\(([^,()\\n]+),\\s*1\\)", ".removeAt($1)", "Changed 'splice' to 'removeAt'"), ("\\bMath\\.", "math.", "Changed 'Math' to 'math'"), ("\\bJSON\\.", "json.", "Changed 'JSON' to 'json'"), ("\\bconsole\\.log\\(", "print(", "Changed 'console.log' to 'print'"),
         ("\\bmath\\.random\\(\\)", "random.float()", "Changed 'math.random' to 'random.float'"), ("\\bmath\\.randomInt\\(", "random.int(", "Changed 'math.randomInt' to 'random.int'"), ("\\bDate\\.now\\(\\)", "time.now()", "Changed 'Date.now' to 'time.now'"), ("\\b(?:parseInt|parseFloat|Number|Int|Float)\\(", "num(", "Used 'num' to read numbers"), ("\\bString\\(", "str(", "Used 'str' to make text"),
-        ("\\.isEmpty\\b(?!\\()", ".isEmpty()", "Added () after 'isEmpty'"), ("\\.strip\\(\\)", ".trim()", "Changed 'strip' to 'trim'"), ("\\.(?:substring|substr)\\(", ".slice(", "Changed 'substring' to 'slice'"),
+        ("(\\w[\\w.]*)\\.(?:toJSON|toJson)\\(\\)", "json.stringify($1)", "Changed 'toJSON' to 'json.stringify'"), ("\\.isEmpty\\b(?!\\()", ".isEmpty()", "Added () after 'isEmpty'"), ("\\.strip\\(\\)", ".trim()", "Changed 'strip' to 'trim'"), ("\\.(?:substring|substr)\\(", ".slice(", "Changed 'substring' to 'slice'"),
         // `view Row(item)` where the view should only be used.
         ("(?m)^([ \\t]+)view\\s+(\\w+\\([^\\n]*\\))[ \\t]*$", "$1$2", "Removed 'view' where a view is only used"),
         // These return a new list, so on a line of their own they would do nothing.

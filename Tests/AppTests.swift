@@ -229,7 +229,8 @@ final class AppTests: XCTestCase {
             g.h.answer(true); g.h.allow = { _ in nil }; i.tap("Install and open")
             XCTAssertTrue(g.h.has("popup Install \(t)?"), "\(g.h.log.suffix(3))")
             // Apps with no sensitive access open straight away; go back to the IDE.
-            if n < 3 { wait("\(t) opens") { g.h.front?.name == t } }
+            // The others ask first, and are refused here.
+            if n < 3 { wait("\(t) opens") { g.h.front?.name == t } } else { wait("\(t) asks") { g.h.lastReview?.title == t } }
             g.h.present(i.p); i.back()
         }
         XCTAssertNotNil(g.k.manifest("me.blankapp"))

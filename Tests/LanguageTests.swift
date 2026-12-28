@@ -62,7 +62,8 @@ final class LanguageTests: XCTestCase {
         fails("if true { print(1)", "never closed")
         fails(String(repeating: "(", count: 5000), "nested too deeply")
         fails("return 1", "inside a function")
-        fails("print(1) print(2)", "new line")
+        check("print(1) print(2)\nprint(false ? 1)", "1", "2", "null")
+        fails("let a = 1 2", "new line")
     }
     func testCollections() {
         check("let l = [3, 1, 2]\nl.push(0)\nprint(l.sort(), l.sort(fn(a, b) => b - a), l.sort(fn(x) => -x), l, l[-1], l[99], l.sum(), l.max())", "[0, 1, 2, 3] [3, 2, 1, 0] [3, 2, 1, 0] [3, 1, 2, 0] 0 null 6 3")
@@ -93,7 +94,7 @@ final class LanguageTests: XCTestCase {
         fails("json.parse(\"{\")", "ParseError")
     }
     func testForgivesHarmlessSlips() {
-        check("use random, math\nprint(random.int(2, 2), \"5\" * 2, \"7\" > 3, num(\"\"), str(2.5).fixed(2), null > 1)", "2 10 true 0 2.50 false")
+        check("use random, math\nprint(random.int(2, 2), \"5\" * 2, \"7\" > 3, num(\"\"), str(2.5).fixed(2), null > 1, \"\" <= 0, \"x\" > 1)", "2 10 true 0 2.50 false true false")
         check("fn f(n) => match n { ..5 => 1, _ => 0 }".replacingOccurrences(of: "..5", with: "0..5") + "\nprint(match 40 { 0..30 => \"a\", 30.. => \"b\" })", "b")
         check("let l = [1, 2, 3]\nrandom.shuffle(l)\nprint(l.sort())", "[1, 2, 3]")
     }
@@ -113,6 +114,10 @@ final class LanguageTests: XCTestCase {
         fixed("let counter = 1\nprint(countr)", "1")
         fixed("let w = 'ab'\nprint(w.toUpper().map(fn(c) => c + \"_\").join(\"\"), [].isEmpty())", "A_B_ true")
         fixed("fn f() {\n    if true {\n        return 4", "")
+        XCTAssertEqual(Repair.extract("Sure!\n```mellorix\nuse ui\nlet a = 1\n```\nThis works."), "use ui\nlet a = 1\n")
+        XCTAssertEqual(Repair.extract("use ui, files\n\nvar a = 1\n```\nThis app is great."), "use ui, files\n\nvar a = 1\n")
+        XCTAssertEqual(Repair.extract("Here is your app:\n\nuse ui\nlet b = 2"), "use ui\nlet b = 2\n")
+        XCTAssertEqual(Repair.extract("```json\n{\"a\": 1}\n```"), "{\"a\": 1}\n")
         // Working code, strings and comments stay exactly as they were.
         for f in ["SystemApps/clock/main.mlx", "SystemApps/ide/main.mlx", "Store/Sources/snake/main.mlx", "Kernel/home.mlx"] {
             let s = try! String(contentsOfFile: repo + "/" + f, encoding: .utf8)

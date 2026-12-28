@@ -199,10 +199,13 @@ final class BinaryExpr: Expr {
         // What people type arrives as text, so text that is a number works in sums and comparisons with numbers.
         if [.sub, .mul, .div, .mod, .pow, .lt, .le, .gt, .ge].contains(op) {
             switch (a, b) {
-            case (.str(let s), .num): if let n = Double(s) { return try apply(op, .num(n), b, line) }
             // Nothing is neither more nor less than a number.
             case (.null, .num) where [.lt, .le, .gt, .ge].contains(op), (.num, .null) where [.lt, .le, .gt, .ge].contains(op): return .bool(false)
-            case (.num, .str(let s)): if let n = Double(s) { return try apply(op, a, .num(n), line) }
+            // An emptied number field counts as 0. Other text is neither more nor less than a number.
+            case (.str(""), .num): return try apply(op, .num(0), b, line)
+            case (.num, .str("")): return try apply(op, a, .num(0), line)
+            case (.num, .str(let s)): if let n = Double(s) { return try apply(op, a, .num(n), line) } else if [.lt, .le, .gt, .ge].contains(op) { return .bool(false) }
+            case (.str(let s), .num): if let n = Double(s) { return try apply(op, .num(n), b, line) } else if [.lt, .le, .gt, .ge].contains(op) { return .bool(false) }
             case (.str(let s), .str(let t)) where [.sub, .mul, .div, .mod, .pow].contains(op): if let n = Double(s), let m = Double(t) { return try apply(op, .num(n), .num(m), line) }
             default: break
             }

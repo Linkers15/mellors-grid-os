@@ -134,9 +134,7 @@ fn copyPrompt() {
 fn pasteCode() {
     let text = system.paste()
     if !text?.trim() { popups.alert("Nothing to paste", "Copy the code from your AI model first."); return }
-    // Models usually wrap code in a ``` block and talk around it.
-    let block = text.matches("```[a-zA-Z]*[ \\t]*\\r?\\n([\\s\\S]*?)```").first
-    let code = (block == null ? text : block[1]).trim() + "\n"
+    let code = apps.extract(text)
     if code.startsWith("{") { saveProfile(code); return }
     let repaired = apps.repair(code)
     let title = code.matches("ui\\.screen\\(\"([^\"$]+)\"").first

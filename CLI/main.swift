@@ -54,7 +54,7 @@ do {
         }
     case "fix" where args.count > 1:
         for f in args.dropFirst() {
-            let r = Repair.fix(try String(contentsOfFile: f, encoding: .utf8), file: f)
+            let r = Repair.fix(Repair.extract(try String(contentsOfFile: f, encoding: .utf8)), file: f)
             try r.source.write(toFile: f, atomically: true, encoding: .utf8)
             print("\(f): " + (r.changes.isEmpty ? "nothing to fix" : r.changes.joined(separator: "; ")) + (r.error.map { "\n  still wrong: \($0)" } ?? ""))
         }

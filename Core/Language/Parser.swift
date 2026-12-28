@@ -185,6 +185,13 @@ final class Parser {
         defer { depth -= 1 }
         guard depth < 150 else { throw fail("Code is nested too deeply") }
         let s = try statementBody()
+        // `ui.text("a") ui.text("b")` can only be two statements.
+        if p > 0, t[p - 1].tok == .op(")") || t[p - 1].tok == .op("}") {
+            switch tok {
+            case .ident, .keyword: return s
+            default: break
+            }
+        }
         guard nl || isOp("}") || isOp(";") || tok == .eof || isOp(",") else { throw fail("Expected a new line but found \(found)") }
         return s
     }
@@ -363,8 +370,8 @@ final class Parser {
         if isOp("?") {
             advance()
             let a = try expression()
-            try want(":")
-            e = TernaryExpr(e, a, try expression(), l)
+            // `a ? b` without the other half gives null when a is false.
+            e = TernaryExpr(e, a, eat(":") ? try expression() : ConstExpr(.null, l), l)
         }
         return e
     }

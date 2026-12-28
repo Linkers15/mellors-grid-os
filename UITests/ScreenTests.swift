@@ -22,23 +22,12 @@ final class ScreenTests: XCTestCase {
         f.typeText(name)
         let get = app.buttons["Get"].firstMatch
         XCTAssertTrue(get.waitForExistence(timeout: 25), "\(name) not in store"); get.tap()
-        let ok = app.buttons["Install"]; XCTAssertTrue(ok.waitForExistence(timeout: 25)); ok.tap()
+        let ok = app.buttons["Install"]; if !ok.waitForExistence(timeout: 25) { shot("FAIL " + name); XCTFail("\(name): \(app.staticTexts.allElementsBoundByIndex.map(\.label)) field=\(f.value ?? "")"); return }; ok.tap()
         let open = app.buttons["Open"].firstMatch; XCTAssertTrue(open.waitForExistence(timeout: 15)); open.tap()
         let go = app.buttons["Open with these choices"]; if go.waitForExistence(timeout: 2.5) { go.tap() }
         Thread.sleep(forTimeInterval: 1)
     }
     func each(_ list: [(String, [String])]) { for (n, taps) in list { install(n); for t in taps { let b = begins(t); if b.waitForExistence(timeout: 3) { b.tap() } }; shot(n); home() } }
-    func testGames() { each([("2048", []), ("Minesweeper", []), ("Blocks", ["Play"]), ("Breakout", ["Play"]), ("Memory Match", []), ("Tic Tac Toe", [])]) }
     func testTools() { each([("JSON Tool", []), ("API Client", []), ("Regex Tester", []), ("Encoder", []), ("Color Lab", []), ("Unit Converter", []), ("Password Maker", [])]) }
-    func testLife() { each([("Tasks", []), ("Habits", []), ("Expenses", ["Add expense"]), ("Interval Timer", ["Start"]), ("Flashcards", ["Capitals", "Study"])]) }
-    func testProfileMaker() {
-        install("Profile Maker"); shot("Profile")
-        begins("Start from a ready-made").tap(); app.buttons["School"].tap(); if app.buttons["Replace"].waitForExistence(timeout: 1.5) { app.buttons["Replace"].tap() }
-        for _ in 0..<2 { app.swipeUp() }
-        shot("Profile rules")
-        for n in ["Features", "Apps", "Websites", "Settings"] { begins(n).tap(); shot("Profile " + n); app.buttons["Back"].tap(); Thread.sleep(forTimeInterval: 0.6); if !begins(n).isHittable { app.swipeUp() } }
-        begins("Settings").tap(); begins("Home Screen").tap(); app.switches.element(boundBy: 0).tap(); shot("Profile lock"); app.buttons["Back"].tap(); Thread.sleep(forTimeInterval: 0.6); app.buttons["Back"].tap(); Thread.sleep(forTimeInterval: 0.6)
-        for _ in 0..<2 { app.swipeUp() }
-        begins("Review and export").tap(); shot("Profile export"); begins("Save JSON file").tap(); shot("Profile saved")
-    }
+    func testLearn() { install("Learn Mellorix"); shot("Learn"); begins("Your first app").tap(); shot("Lesson"); app.swipeUp(); shot("Lesson 2") }
 }

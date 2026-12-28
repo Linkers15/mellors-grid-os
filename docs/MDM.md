@@ -19,7 +19,7 @@ An organization can manage **Grid OS** (not the iPhone) with a JSON profile, add
 }
 ```
 
-Only `organization` is required.
+Only `organization` is required. A misspelled rule or setting is refused, so a mistake cannot look like it is in force. Check a file on a computer with `swift run mlx profile file.json`.
 
 - **settings** locks settings to a value. Terminal's `set` command lists every key.
 - **blockedCapabilities** applies to system apps too.

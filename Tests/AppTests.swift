@@ -7,7 +7,7 @@ final class AppTests: XCTestCase {
     override func setUpWithError() throws { continueAfterFailure = false; g = try Grid(); g.k.log("normal", nil, "test") }
     override func tearDown() {
         // Anything that went wrong in any app fails the test.
-        for e in g.k.logList() where e["level"].string == "error" { XCTFail("\(e["app"].string ?? ""): \(e["text"].string ?? "")") }
+        if !g.expectErrors { for e in g.k.logList() where e["level"].string == "error" { XCTFail("\(e["app"].string ?? ""): \(e["text"].string ?? "")") } }
         g = nil
     }
 
@@ -274,16 +274,43 @@ extension AppTests {
         g.h.deviceReplies["clipboard.set"] = { a in XCTAssertTrue(a["text"]!.string!.contains("Mellorix")); return .null }
         i.tap("Copy AI prompt")
         g.h.deviceReplies["clipboard.get"] = { _ in "Sure! Here it is:\n```mellorix\nuse ui\n\nui.run(view() {\n    ui.screen(\"Dice\") { ui.text(\"6\") }\n})\n```\nEnjoy." }
-        g.h.answer("Dice"); i.tap("Paste AI code")
-        XCTAssertEqual(g.h.lastPopup?.value, "Dice")
+        var asked: PopupRequest?
+        g.h.onPopup = { r in asked = r; return "Dice" }
+        i.tap("Paste AI code")
+        XCTAssertEqual(asked?.value, "Dice")
         XCTAssertEqual(try g.k.fs.readText("/Home/Projects/Dice/main.mlx"), "use ui\n\nui.run(view() {\n    ui.screen(\"Dice\") { ui.text(\"6\") }\n})\n")
         XCTAssertEqual(i.depth, 3)
+        // A management profile is checked and saved for Settings instead.
+        g.h.deviceReplies["clipboard.get"] = { _ in "```json\n{\"organization\": \"Hill School\", \"allowInstall\": false}\n```" }
+        i.back(); i.back(); i.tap("Paste AI code")
+        XCTAssertTrue(g.k.fs.exists("/Home/Documents/hill-school-profile.json")); XCTAssertTrue(g.h.lastPopup!.message.contains("Prevents installing apps"))
+        g.h.deviceReplies["clipboard.get"] = { _ in "{\"organization\": \"A\", \"settings\": {\"lock.auto\": 60}}" }
+        g.h.onPopup = nil; i.tap("Paste AI code"); XCTAssertTrue(g.h.lastPopup!.message.contains("one of \"30\""), g.h.lastPopup!.message)
+        // Mistakes are repaired on the way in, and crashes can be sent back to the model.
+        g.h.deviceReplies["clipboard.get"] = { _ in "const n = null\nui.run(view() { ui.screen('Bad') { ui.button('Go', fn() { popups.alert(n.x) }) } })" }
+        g.h.onPopup = { r in r.kind == .prompt ? "Bad" : r.kind == .confirm ? true : .null }
+        i.tap("Paste AI code")
+        XCTAssertNil(i.tree.find { $0.text("label") == "Copy for AI" }); XCTAssertTrue(g.h.has("popup Fixed "))
+        i.back(); g.h.allow = { Set($0.items.map(\.capability)) }; i.tap("Install and open")
+        wait("opens") { self.g.h.front?.name == "Bad" }
+        Screen(p: g.h.front!, h: g.h).tap("Go")
+        g.h.present(i.p); XCTAssertTrue(i.has("Cannot read 'x' of null"))
+        g.h.deviceReplies["clipboard.set"] = { a in XCTAssertTrue(a["text"]!.string!.contains("Cannot read")); return .null }
+        i.tap("Copy for AI"); i.tap("Hide"); XCTAssertFalse(i.has("Cannot read"))
+        try g.k.settings.set("developer.logLevel", "quiet", protected: true)
+        g.expectErrors = true
     }
 
     /// Everything the AI prompt teaches must be true: its programs run, and every function it names exists.
     func testAIPromptIsCorrect() throws {
         let prompt = try String(contentsOfFile: repo + "/SystemApps/ide/ai-prompt.txt", encoding: .utf8)
-        let programs = prompt.components(separatedBy: "```").enumerated().filter { $0.offset % 2 == 1 }.map { $0.element.replacingOccurrences(of: "mellorix\n", with: "") }
+        let programs = prompt.components(separatedBy: "```").enumerated().filter { $0.offset % 2 == 1 }.map { $0.element }.filter { $0.hasPrefix("mellorix\n") }.map { String($0.dropFirst(9)) }
+        // The profile part: its example is valid, and every name it lists is real.
+        for block in prompt.components(separatedBy: "```") where block.hasPrefix("json\n") { _ = try MDM.validate(String(block.dropFirst(5))) }
+        let part = prompt.components(separatedBy: "DEVICE MANAGEMENT PROFILES")[1].components(separatedBy: "EXAMPLE:")[0]
+        let names = part.components(separatedBy: "\"").enumerated().filter { $0.offset % 2 == 1 }.map(\.element)
+        for n in names where n.contains(".") && !n.hasPrefix("grid.") && !n.hasPrefix("mellors.") { XCTAssertTrue(SettingsStore.byKey[n] != nil || Capability(rawValue: n) != nil, n) }
+        for n in names where n.hasPrefix("grid.") { XCTAssertNotNil(g.k.manifest(n), n) }
         XCTAssertGreaterThan(programs.count, 3)
         g.h.deviceReplies["mic.level"] = { _ in 0 }
         for (n, code) in programs.enumerated() {

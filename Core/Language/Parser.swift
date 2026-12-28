@@ -261,6 +261,7 @@ final class Parser {
             advance()
             repeat {
                 let n = try name("an API name")
+                if APIRegistry.coreNames.contains(n) { continue } // Always there; naming them does no harm.
                 guard APIRegistry.names.contains(n) else { throw fail("There is no API called '\(n)'. Available: \(APIRegistry.names.sorted().joined(separator: ", "))", l) }
                 uses.insert(n)
             } while eat(",")
@@ -331,6 +332,8 @@ final class Parser {
         defer { frames.removeLast(); (inBuilder, inFn, inLoop) = old }
         inFn = true; inLoop = false; inBuilder = view
         if method { _ = declareHere("self", false) }
+        // A view without parameters may leave out its parentheses.
+        if view, isOp("{") { d.body = try blockBody(); return d }
         try want("(")
         try inside {
             while !eat(")") {
@@ -398,6 +401,8 @@ final class Parser {
         if isOp("..") || isOp("..=") {
             let inc = isOp("..=")
             advance()
+            // `30.. =>` matches everything from 30 up.
+            if isOp("=>") || isKey("if") || isOp(",") { return RangeExpr(e, ConstExpr(.num(.infinity), l), inc, l) }
             return RangeExpr(e, try binary(0), inc, l)
         }
         return e
@@ -486,7 +491,6 @@ final class Parser {
                     advance(); advance()
                     named.append((n, try expression()))
                 } else {
-                    if !named.isEmpty { throw fail("Unnamed arguments must come before named ones") }
                     pos.append(try expression())
                 }
                 if !isOp(")") { try want(",") }

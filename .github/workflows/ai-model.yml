@@ -1,0 +1,44 @@
+name: Make AI model file
+
+# Builds a Gemma 4 file that already knows Mellorix. See docs/AI.md.
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: Which Gemma 4 to use
+        type: choice
+        options: [E2B, E4B]
+        default: E2B
+
+jobs:
+  model:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      MODEL: ${{ inputs.model }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download Gemma 4
+        run: |
+          case $MODEL in
+            E2B) digest=740185b21d22ceb83a11c3aa62ad5842ef32c70f6096d756bbee85a1e4ec34b8 ;;
+            E4B) digest=85a896a047553e842f25297ee5b031d64ff30147d9c4af17b1e4b394cd1fab87 ;;
+            *) exit 1 ;;
+          esac
+          sudo mkdir -p /mnt/model && sudo chown "$USER" /mnt/model
+          token=$(curl -fsS "https://auth.docker.io/token?service=registry.docker.io&scope=repository:ai/gemma4:pull" | jq -r .token)
+          curl -fL --retry 5 -sS -H "Authorization: Bearer $token" -o /mnt/model/base.gguf "https://registry-1.docker.io/v2/ai/gemma4/blobs/sha256:$digest"
+          # The exact files this was tested with.
+          echo "$digest  /mnt/model/base.gguf" | sha256sum -c
+      - name: Add Mellorix
+        run: |
+          pip install -q gguf==0.19.0
+          python3 scripts/make-ai-model.py /mnt/model/base.gguf "/mnt/model/Mellorix-Gemma-4-$MODEL.gguf"
+          rm /mnt/model/base.gguf
+          ls -lh /mnt/model
+      - uses: actions/upload-artifact@v7
+        with:
+          path: /mnt/model/Mellorix-Gemma-4-*.gguf
+          archive: false
+          retention-days: 90
+          if-no-files-found: error

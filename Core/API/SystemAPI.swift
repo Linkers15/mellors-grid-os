@@ -144,6 +144,9 @@ enum SystemAPI {
             try vm.kernel.mdm.enroll(text)
             return .bool(true)
         }
+        b.add("mdm", "check(profile)", .mdmStatus, "Checks a JSON profile without using it. Returns `{ok, error, rules}`, where rules says in words what it would do.") { _, a in
+            do { return Value(["ok": true, "error": .null, "rules": JSON(MDM.summary(try MDM.validate(try a.str(0))))]) } catch let e as MLXError where e.kind == "PolicyError" { return Value(["ok": false, "error": .str(e.message), "rules": []]) }
+        }
         b.add("mdm", "unenroll(code?)", .mdmManage, "Removes management.") { vm, a in try vm.kernel.mdm.unenroll(try a.optStr(0) ?? ""); return null }
         b.add("mdm", "sync()", .mdmManage, "Fetches the newest profile from its address.") { vm, _ in .bool(try vm.kernel.mdm.sync()) }
         b.add("mdm", "policy()", .mdmManage, "The full profile.") { vm, _ in Value(vm.kernel.mdm.current) }

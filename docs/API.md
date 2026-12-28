@@ -57,6 +57,7 @@
 | `apps.launch(id, args?)` | `apps.launch` | Opens an app, optionally passing it data. |
 | `apps.list()` | `apps.manage` | Installed apps with their manifests and sizes. |
 | `apps.openWith(path)` | `apps.launch` | Opens a file in the app that handles its type. Returns false if there is none. |
+| `apps.repair(source)` | `system.info` | Fixes common mistakes in Mellorix code, such as words from other languages. Returns `{source, changes, error}`. |
 | `apps.runFile(path, args?, onOutput?, onExit?)` | `apps.manage` | Runs a .mlx file as a direct program, after warning the user. Returns its process number, or null if they declined. |
 | `apps.runSource(source, name?, onOutput?, onExit?)` | `apps.manage` | Runs text as a direct program, after warning the user. |
 | `apps.running()` | `apps.manage` | Running programs. |
@@ -236,7 +237,7 @@
 | `files.path(path?)` | `files.own` | The full Grid OS path of one of the app's files. |
 | `files.read(path)` | `files.own` | The text of a file. |
 | `files.readBase64(path)` | `files.own` | Any file as Base64 text. |
-| `files.remove(path)` | `files.own` | Deletes a file or folder for good. |
+| `files.remove(path)` | `files.own` | Deletes a file or folder for good. Returns whether it was there. |
 | `files.write(path, text)` | `files.own` | Creates or replaces a text file. Missing folders are made. |
 | `files.writeBase64(path, data)` | `files.own` | Creates or replaces a file from Base64 text. |
 
@@ -281,6 +282,7 @@
 
 | Function | Needs | What it does |
 |---|---|---|
+| `mdm.check(profile)` | `mdm.status` | Checks a JSON profile without using it. Returns `{ok, error, rules}`, where rules says in words what it would do. |
 | `mdm.enroll(profile)` | `mdm.manage` | Shows what a JSON profile would do and applies it if the user agrees. |
 | `mdm.iosManaged()` | `mdm.status` | Configuration an iOS MDM server sent to this app, if any. |
 | `mdm.policy()` | `mdm.manage` | The full profile. |
@@ -339,7 +341,7 @@
 | `random.id()` | – | A unique text ID. |
 | `random.int(low, high)` | – | A whole number between two limits, both included. |
 | `random.pick(list)` | – | One item of a list. |
-| `random.shuffle(list)` | – | A shuffled copy of a list. |
+| `random.shuffle(list)` | – | Shuffles a list and returns it. |
 
 ## Built in — `codec`
 

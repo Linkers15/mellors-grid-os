@@ -9,8 +9,8 @@ enum Builtins {
             switch a[0] {
             case .num: return a[0]
             case .bool(let b): return .num(b ? 1 : 0)
-            case .str(let s): return Double(s.trimmingCharacters(in: .whitespaces)).flatMap { $0.isFinite ? .num($0) : nil } ?? a[1]
-            default: return a[1]
+            case .str(let s): return Double(s.trimmingCharacters(in: .whitespaces)).flatMap { $0.isFinite ? .num($0) : nil } ?? (a.pos.count > 1 ? a[1] : .num(0))
+            default: return a.pos.count > 1 ? a[1] : .num(0)
             }
         },
         NativeFn("len", ["value"]) { _, a in
@@ -55,8 +55,16 @@ enum Builtins {
     }
 
     static func method(_ recv: Value, _ name: String, _ a: Args, _ vm: VM) throws -> Value? {
+        if name == "isEmpty" {
+            switch recv {
+            case .str(let s): return .bool(s.isEmpty)
+            case .list(let l): return .bool(l.items.isEmpty)
+            case .map(let m): return .bool(m.count == 0)
+            default: break
+            }
+        }
         switch recv {
-        case .str(let s): return try string(s, name, a)
+        case .str(let s): return try string(s, name, a, vm)
         case .list(let l): return try listMethod(l, name, a, vm)
         case .map(let m): return try mapMethod(m, name, a, vm)
         case .num(let x):
@@ -75,7 +83,7 @@ enum Builtins {
         }
     }
 
-    private static func string(_ s: String, _ name: String, _ a: Args) throws -> Value? {
+    private static func string(_ s: String, _ name: String, _ a: Args, _ vm: VM) throws -> Value? {
         switch name {
         case "upper": return .str(s.uppercased())
         case "lower": return .str(s.lowercased())
@@ -107,6 +115,9 @@ enum Builtins {
             guard need > 0, !pad.isEmpty else { return .str(s) }
             let fill = String(String(repeating: pad, count: need / pad.count + 1).prefix(need))
             return .str(name == "padStart" ? fill + s : s + fill)
+        case "fixed", "round", "floor", "ceil": // Text that is a number, as in `str(total).fixed(2)`.
+            guard let x = Double(s) else { return nil }
+            return try method(.num(x), name, a, vm)
         case "code": return .num(Double(s.unicodeScalars.first?.value ?? 0))
         case "matches": // Every match; each is a list of the whole match followed by its groups.
             let ns = s as NSString
@@ -114,6 +125,8 @@ enum Builtins {
                 list((0..<m.numberOfRanges).map { m.range(at: $0).location == NSNotFound ? .null : .str(ns.substring(with: m.range(at: $0))) })
             })
         case "test": return .bool(try regex(try a.str(0)).firstMatch(in: s, range: NSRange(location: 0, length: (s as NSString).length)) != nil)
+        // Text also works as a list of its letters.
+        case "map", "filter", "each", "find", "findIndex", "some", "every", "reduce", "reverse", "join", "unique": return try listMethod(ListObj(s.map { .str(String($0)) }), name, a, vm)
         default: return nil
         }
     }

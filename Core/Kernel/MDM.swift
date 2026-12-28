@@ -25,9 +25,16 @@ final class MDM {
         do { j = try JSON.parse(text) } catch { throw bad("\(error)") }
         guard let org = j["organization"].string, !org.isEmpty else { throw bad("'organization' is missing") }
         for c in j["blockedCapabilities"].strings where Capability(rawValue: c) == nil { throw bad("unknown capability '\(c)'") }
+        let known: Set = ["organization", "message", "settings", "blockedCapabilities", "blockedApps", "allowedApps", "allowInstall", "allowUninstall", "allowScripts", "requirePasscode", "removalCode", "url", "erase"]
+        // A misspelled rule would otherwise do nothing, while looking as if it were in force.
+        for k in (j.object ?? [:]).keys.sorted() where !known.contains(k) { throw bad("unknown rule '\(k)'" + (Repair.closest(k, Array(known)).map { ". Did you mean '\($0)'?" } ?? "")) }
+        for k in ["allowInstall", "allowUninstall", "allowScripts", "requirePasscode"] where !j[k].isNull && j[k].bool == nil { throw bad("'\(k)' must be true or false") }
+        for k in ["blockedCapabilities", "blockedApps", "allowedApps"] where !j[k].isNull && (j[k].array == nil || j[k].strings.count != j[k].array!.count) { throw bad("'\(k)' must be a list of names in quotes") }
+        for k in ["message", "removalCode", "url"] where !j[k].isNull && j[k].string == nil { throw bad("'\(k)' must be text in quotes") }
+        if !j["settings"].isNull, j["settings"].object == nil { throw bad("'settings' must be a map") }
         for (k, v) in j["settings"].object ?? [:] {
-            guard let s = SettingsStore.byKey[k] else { throw bad("unknown setting '\(k)'") }
-            guard s.accepts(v) else { throw bad("'\(k)' cannot be \(v.encoded())") }
+            guard let s = SettingsStore.byKey[k] else { throw bad("unknown setting '\(k)'" + (Repair.closest(k, Array(SettingsStore.byKey.keys)).map { ". Did you mean '\($0)'?" } ?? "")) }
+            guard s.accepts(v) else { throw bad("'\(k)' cannot be \(v.encoded()). Use \(s.expected)") }
         }
         if let u = j["url"].string, !u.hasPrefix("https://") { throw bad("'url' must start with https://") }
         return j

@@ -122,7 +122,11 @@ enum CoreAPI {
         b.add("random", "float()", nil, "A number from 0 up to 1.") { _, _ in .num(Double.random(in: 0..<1)) }
         b.add("random", "int(low, high)", nil, "A whole number between two limits, both included.") { _, a in let x = try a.int(0), y = try a.int(1); return .num(Double(Int.random(in: min(x, y)...max(x, y)))) }
         b.add("random", "pick(list)", nil, "One item of a list.") { _, a in try a.list(0).randomElement() ?? .null }
-        b.add("random", "shuffle(list)", nil, "A shuffled copy of a list.") { _, a in .list(ListObj(try a.list(0).shuffled())) }
+        b.add("random", "shuffle(list)", nil, "Shuffles a list and returns it.") { _, a in
+            guard case .list(let l) = a[0] else { return .list(ListObj(try a.list(0))) }
+            l.items.shuffle()
+            return a[0]
+        }
         b.add("random", "id()", nil, "A unique text ID.") { _, _ in .str(UUID().uuidString.lowercased()) }
 
         b.add("codec", "base64(text)", nil, "Encodes text as Base64.") { _, a in .str(Data(try a.str(0).utf8).base64EncodedString()) }

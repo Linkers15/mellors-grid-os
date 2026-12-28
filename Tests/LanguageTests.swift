@@ -92,6 +92,36 @@ final class LanguageTests: XCTestCase {
         check("print(1 / 0, (0/0).floor(), \"x\".repeat(-1), [1, 2, 3].slice(2, 1), \"abc\"[1e300])", "inf nan  [] null")
         fails("json.parse(\"{\")", "ParseError")
     }
+    func testForgivesHarmlessSlips() {
+        check("use random, math\nprint(random.int(2, 2), \"5\" * 2, \"7\" > 3, num(\"\"), str(2.5).fixed(2))", "2 10 true 0 2.50")
+        check("fn f(n) => match n { ..5 => 1, _ => 0 }".replacingOccurrences(of: "..5", with: "0..5") + "\nprint(match 40 { 0..30 => \"a\", 30.. => \"b\" })", "b")
+        check("let l = [1, 2, 3]\nrandom.shuffle(l)\nprint(l.sort())", "[1, 2, 3]")
+    }
+    func testRepair() {
+        func fixed(_ s: String, _ want: String, line: UInt = #line) {
+            let r = Repair.fix(s)
+            XCTAssertNil(r.error, r.error.map { "\($0)" } ?? "", line: line)
+            do { XCTAssertEqual(try runCode(r.source).joined(separator: " "), want, line: line) } catch { XCTFail("\(error)\n\(r.source)", line: line) }
+        }
+        fixed("const add = (a, b) => a + b;\nfunction go() { return add(1, 2) }\nconsole.log(go());", "3")
+        fixed("let n = 0\nfor (let i = 0; i < 3; i++) { n += i }\nprint(n, 'it\\'s')", "3 it's")
+        fixed("let i = 0\nwhile i < 2 { i++ }\nif i === 2 { print('x ++ === y') }", "x ++ === y")
+        fixed("total = 5\nprint(total)", "5")
+        fixed("let l = [3, 1]\nl.sort()\nl.forEach(fn(x) { print(x) })", "1 3")
+        fixed("let x = 1\nlet x = 2\nprint(x.toString(), [1].length(), Math.floor(2.5), undefined)", "2 1 2 null")
+        fixed("async function f() { return `v ${1 + 1}` }\nlet r = await f()\nprint(r)", "v 2")
+        fixed("let counter = 1\nprint(countr)", "1")
+        fixed("let w = 'ab'\nprint(w.toUpper().map(fn(c) => c + \"_\").join(\"\"), [].isEmpty())", "A_B_ true")
+        fixed("fn f() {\n    if true {\n        return 4", "")
+        // Working code, strings and comments stay exactly as they were.
+        for f in ["SystemApps/clock/main.mlx", "SystemApps/ide/main.mlx", "Store/Sources/snake/main.mlx", "Kernel/home.mlx"] {
+            let s = try! String(contentsOfFile: repo + "/" + f, encoding: .utf8)
+            XCTAssertEqual(Repair.fix(s).source, s, f)
+        }
+        let ui = Repair.fix("use ui, random\nview Main() {\n    ui.screen(\"A\") { ui.label(\"hi\"); ui.buton(\"x\", fn() { popups.alert(\"y\") }) }\n}")
+        XCTAssertNil(ui.error); XCTAssertTrue(ui.source.contains("ui.run(Main)")); XCTAssertTrue(ui.source.contains("use popups, ui")); XCTAssertTrue(ui.source.contains("ui.button("))
+        XCTAssertNotNil(Repair.fix("let = = 5").error)
+    }
     func testRunawayCodeCanBeStopped() throws {
         let vm = VM(), done = expectation(description: "stopped")
         let p = try Parser.parse("while true { try { while true {} } catch { } }", file: "loop")

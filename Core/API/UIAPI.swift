@@ -30,7 +30,7 @@ enum UIAPI {
                 let given = p.removeValue(forKey: "children") ?? (container && a.pos.count > params.count ? a.pos[params.count] : nil)
                 if name == "image", case .str(let s)? = p["src"] { p["src"] = .str(try resolveImage(vm.proc, s)) }
                 var kids = container ? try vm.build(a.block) : []
-                if let given { kids += given.isCallable ? try vm.build(given) : VM.nodes(given) }
+                if case .str(let s)? = given { kids.append(NodeObj("text", ["value": .str(s)])) } else if let given { kids += given.isCallable ? try vm.build(given) : VM.nodes(given) }
                 if !container, a.block != nil { throw MLXError("ui.\(name) cannot hold other elements", kind: "UIError") }
                 return .node(NodeObj(name, p, kids))
             }
@@ -78,7 +78,15 @@ enum GraphicsAPI {
     static func register(_ b: inout APIRegistry.Builder) {
         b.add("gfx", "canvas(width, height, draw, onTouch?)", .gfx, "A drawing area. `draw` runs on every update. `onTouch` gets `{type, x, y}` where type is `down`, `move` or `up`.") { _, a in
             _ = try a.fn(2)
-            return .node(NodeObj("canvas", UIAPI.props(["width", "height", "draw", "onTouch"], a)))
+            var p = UIAPI.props(["width", "height", "draw", "onTouch"], a)
+            // A canvas needs to know where it was tapped, so `onTap` gets the event of the first touch.
+            if p["onTouch"] == nil, let tap = p.removeValue(forKey: "onTap"), tap.isCallable {
+                p["onTouch"] = .native(NativeFn("onTap", ["event"]) { vm, a in
+                    if case .map(let m) = a[0], case .str("down")? = m["type"] { return try vm.call(tap, a) }
+                    return .null
+                })
+            }
+            return .node(NodeObj("canvas", p))
         }
         b.add("gfx", "loop(fps, action)", .gfx, "Runs a function many times a second while the app is on screen, passing the seconds since the last time.") { vm, a in vm.proc.setLoop(try a.num(0), try a.fn(1)); return .null }
         b.add("gfx", "stop()", .gfx, "Ends the loop.") { vm, _ in vm.proc.setLoop(0, nil); return .null }

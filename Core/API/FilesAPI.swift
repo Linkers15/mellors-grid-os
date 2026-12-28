@@ -44,7 +44,12 @@ enum FilesAPI {
         b.add(api, "info(path)", r, "Name, size, dates and owner, or null.") { vm, a in vm.kernel.fs.stat(try at(vm.proc, try a.str(0), false, false)).map { Value(info($0, vm)) } ?? .null }
         b.add(api, "list(path?)", r, "What a folder holds.") { vm, a in Value(.arr(try vm.kernel.fs.list(try at(vm.proc, try a.optStr(0) ?? "/", false, false)).map { info($0, vm) })) }
         b.add(api, "mkdir(path)", w, "Makes a folder.") { vm, a in try vm.kernel.fs.mkdir(try at(vm.proc, try a.str(0), true, false), owner: vm.proc.appID); return .null }
-        b.add(api, "remove(path)", w, "Deletes a file or folder for good.") { vm, a in try vm.kernel.fs.remove(try at(vm.proc, try a.str(0), true, true)); return .null }
+        b.add(api, "remove(path)", w, api == "files" ? "Deletes a file or folder for good. Returns whether it was there." : "Deletes a file or folder for good.") { vm, a in
+            let p = try at(vm.proc, try a.str(0), true, true)
+            if api == "files", !vm.kernel.fs.exists(p) { return .bool(false) }
+            try vm.kernel.fs.remove(p)
+            return .bool(true)
+        }
         b.add(api, "move(from, to)", w, "Moves or renames.") { vm, a in try vm.kernel.fs.move(try at(vm.proc, try a.str(0), true, true), try at(vm.proc, try a.str(1), true, false), owner: vm.proc.appID); return .null }
         b.add(api, "copy(from, to)", w, "Copies a file or folder.") { vm, a in
             let from = try at(vm.proc, try a.str(0), false, true)

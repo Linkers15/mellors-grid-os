@@ -18,6 +18,15 @@ struct Setting {
         return .obj(o)
     }
 
+    var expected: String {
+        switch kind {
+        case .toggle: return "true or false"
+        case .text: return "text in quotes"
+        case .choice(let c): return "one of " + c.map { "\"\($0.0)\"" }.joined(separator: ", ")
+        case .slider(let a, let b, _): return "a number from \(formatNumber(a)) to \(formatNumber(b))"
+        }
+    }
+
     func accepts(_ v: JSON) -> Bool {
         switch kind {
         case .toggle: return v.bool != nil

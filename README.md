@@ -42,7 +42,7 @@ Programs that only print and ask questions also run on a computer, with `swift r
 
 ### With an AI model
 
-[`ai-prompt.txt`](SystemApps/ide/ai-prompt.txt) is a system prompt that teaches a small model, such as one running on your own computer, to write simple Mellorix apps. In the IDE, **Copy AI prompt** copies it, and **Paste AI code** turns the model's answer into a project. If the code has a mistake, **Copy for AI** gives you the error and the program to send back.
+[Run a model that knows Mellorix on your iPhone](docs/AI.md). It writes apps and device management profiles, and the IDE checks and repairs what you paste.
 
 - [Mellorix language guide](docs/MELLORIX.md)
 - [API reference](docs/API.md)

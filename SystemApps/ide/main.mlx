@@ -1,4 +1,4 @@
-use system, settings, files, fs, apps, installer, popups, ui
+use system, settings, files, fs, apps, installer, mdm, popups, ui
 
 let root = "/Home/Projects"
 if !fs.exists(root) { fs.mkdir(root) }
@@ -137,14 +137,46 @@ fn pasteCode() {
     // Models usually wrap code in a ``` block and talk around it.
     let block = text.matches("```[a-zA-Z]*[ \\t]*\\r?\\n([\\s\\S]*?)```").first
     let code = (block == null ? text : block[1]).trim() + "\n"
+    if code.startsWith("{") { saveProfile(code); return }
+    let repaired = apps.repair(code)
     let title = code.matches("ui\\.screen\\(\"([^\"$]+)\"").first
     let name = popups.prompt("App name", value: title == null ? "" : title[1], placeholder: "My App")?.trim()
     if !name { return }
     attempt(fn() {
-        let dir = newProject(name, code)
+        let dir = newProject(name, repaired.source)
+        if repaired.changes.length > 0 { popups.alert("Fixed ${repaired.changes.length} thing${repaired.changes.length == 1 ? "" : "s"}", repaired.changes.map(fn(c) => "• " + c).join("\n")) }
         project(dir)
         edit("${dir}/main.mlx", dir)
     })
+}
+// A device management profile is saved where Settings looks for profiles.
+fn saveProfile(code) {
+    let check = mdm.check(code)
+    if !check.ok {
+        if popups.confirm("This profile has a mistake", check.error, ok: "Copy for AI") {
+            system.copy("This Grid OS management profile has a mistake: ${check.error}\nFix it and answer with the whole JSON.\n\n```json\n${code}```")
+        }
+        return
+    }
+    let organization = json.parse(code).organization
+    attempt(fn() {
+        let path = fs.freeName("/Home/Documents", organization.lower().matches("[a-z0-9]+").flat().join("-") + "-profile.json")
+        fs.write(path, code)
+        popups.alert("Profile saved", "It would do this:\n${check.rules.map(fn(r) => "• " + r).join("\n") || "Nothing yet"}\n\nTo use it, open Settings > Device management > Add a profile and choose ${path.split("/").last}.")
+    })
+}
+
+// The last thing that went wrong while the project's app was running.
+fn lastProblem(dir) {
+    try {
+        let name = json.parse(fs.read("${dir}/manifest.json")).name
+        return system.logs().find(fn(e) => e.level == "error" && e.app == name && e.time > (cleared[dir] ?? 0))
+    } catch { return null }
+}
+let cleared = {}
+fn askAboutCrash(dir, problem) {
+    system.copy("This Mellorix program goes wrong while it runs: ${problem.text}\nFix it and answer with the whole program.\n\n```mellorix\n${fs.read("${dir}/main.mlx")}\n```")
+    popups.toast("Copied. Paste it to your AI model")
 }
 fn askForFix(text, problem) {
     system.copy("This Mellorix program has an error on line ${problem.line}: ${problem.message}\nThe line is: ${text.lines()[problem.line - 1] ?? ""}\nFix it and answer with the whole program.\n\n```mellorix\n${text}\n```")
@@ -195,7 +227,10 @@ fn edit(path, dir) {
         if code { actions.unshift({symbol: "book", title: "Help", action: fn() { ui.push(Help) }}); actions.push({symbol: "play.fill", title: "Run", action: run}); actions.push({symbol: "hammer.fill", title: "Build .mgapp", action: fn() { if save() { if dir != null { build(dir) } else { buildScript(path, text) } } }}) }
         ui.screen(name, scroll: false, actions: actions) {
             ui.code(text, changed, grow: true, errorLine: problem?.line, plain: !code)
-            if problem != null { ui.row(padding: 8, gap: 8, bg: "card") { ui.icon("exclamationmark.triangle.fill", color: "red", size: 14); ui.text("Line ${problem.line}: ${problem.message}", size: 13, width: "fill"); ui.button("Copy for AI", fn() { askForFix(text, problem) }, small: true, kind: "tinted") } }
+            if problem != null { ui.row(padding: 8, gap: 8, bg: "card") { ui.icon("exclamationmark.triangle.fill", color: "red", size: 14); ui.text("Line ${problem.line}: ${problem.message}", size: 13, width: "fill"); ui.button("Fix", fn() {
+                let r = apps.repair(text)
+                if r.error == null { text = r.source; problem = null; popups.alert("Fixed", r.changes.map(fn(c) => "• " + c).join("\n")) } else { popups.alert("This needs a person or an AI model", "Line ${r.error.line}: ${r.error.message}\n\nTap Copy for AI to send it back to your model.") }
+            }, small: true); ui.button("Copy for AI", fn() { askForFix(text, problem) }, small: true, kind: "tinted") } }
             Output()
         }
     })
@@ -236,6 +271,17 @@ fn project(dir) {
                     if n { attempt(fn() { if fs.exists("${dir}/${n}") { throw "That file already exists" }; fs.write("${dir}/${n}", "") }) }
                 }, symbol: "plus", color: "blue")
             }
+            let crash = lastProblem(dir)
+            if crash != null {
+                ui.card {
+                    ui.text("Went wrong while running", weight: "semibold", color: "orange")
+                    ui.text(crash.text, size: 13, mono: true)
+                    ui.row(gap: 8) {
+                        ui.button("Copy for AI", fn() { askAboutCrash(dir, crash) }, small: true)
+                        ui.button("Hide", fn() { cleared[dir] = time.now() }, small: true, kind: "plain")
+                    }
+                }
+            }
             ui.section("Permissions this code needs", footer: "Build adds these to manifest.json, so people are asked before the app opens.") {
                 let used = {}
                 for f in walk(dir) { if f.name.endsWith(".mlx") { try { for c in apps.uses(fs.read(f.path)) { used[c.capability] = c } } catch { } } }
@@ -272,7 +318,7 @@ ui.run(view() {
         }
         ui.section("Write with AI", footer: "Works with any AI model, including one running on your own computer.") {
             ui.item("Copy AI prompt", copyPrompt, symbol: "sparkles", color: "indigo", subtitle: "Teaches the model Mellorix")
-            ui.item("Paste AI code", pasteCode, symbol: "doc.on.clipboard", color: "teal", subtitle: "Makes a project from the answer you copied")
+            ui.item("Paste AI code", pasteCode, symbol: "doc.on.clipboard", color: "teal", subtitle: "Makes a project, or a management profile")
         }
         let scripts = fs.list("/Home/Scripts").filter(fn(f) => f.name.endsWith(".mlx"))
         if scripts.length > 0 { ui.section("Scripts") { for s in scripts { ui.item(s.name, fn() { edit(s.path, null) }, key: s.path, symbol: "curlybraces", color: "blue") } } }

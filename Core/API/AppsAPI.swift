@@ -45,6 +45,10 @@ enum AppsAPI {
             do { _ = try Parser.parse(try a.str(0), file: "") } catch let e as MLXError { return Value(["message": .str(e.message), "line": JSON(e.line)]) }
             return null
         }
+        b.add("apps", "repair(source)", .systemInfo, "Fixes common mistakes in Mellorix code, such as words from other languages. Returns `{source, changes, error}`.") { _, a in
+            let r = Repair.fix(try a.str(0))
+            return Value(["source": .str(r.source), "changes": JSON(r.changes), "error": r.error.map { ["message": .str($0.message), "line": JSON($0.line)] } ?? .null])
+        }
         b.add("apps", "uses(source)", .systemInfo, "The capabilities some code would need.") { _, a in
             Value(.arr(APIRegistry.capabilities(try Parser.parse(try a.str(0), file: "").usage, certain: false).map { ["capability": .str($0.rawValue), "title": .str($0.title), "user": .str($0.access(.user).rawValue), "script": .str($0.access(.script).rawValue)] }))
         }

@@ -196,6 +196,15 @@ final class BinaryExpr: Expr {
             default: break
             }
         }
+        // What people type arrives as text, so text that is a number works in sums and comparisons with numbers.
+        if [.sub, .mul, .div, .mod, .pow, .lt, .le, .gt, .ge].contains(op) {
+            switch (a, b) {
+            case (.str(let s), .num): if let n = Double(s) { return try apply(op, .num(n), b, line) }
+            case (.num, .str(let s)): if let n = Double(s) { return try apply(op, a, .num(n), line) }
+            case (.str(let s), .str(let t)) where [.sub, .mul, .div, .mod, .pow].contains(op): if let n = Double(s), let m = Double(t) { return try apply(op, .num(n), .num(m), line) }
+            default: break
+            }
+        }
         switch (op, a, b) {
         case (.eq, _, _): return .bool(a.equals(b))
         case (.ne, _, _): return .bool(!a.equals(b))

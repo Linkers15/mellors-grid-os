@@ -36,6 +36,9 @@ mlx — the Mellorix command line tool
 
   mlx run <file.mlx>             Run a program (asks about sensitive access)
   mlx check <file.mlx>…          Check code without running it
+  mlx fix <file.mlx>…            Fix common mistakes, such as words from other languages
+  mlx test <file.mlx>…           Open programs without a screen and press everything
+  mlx profile <file.json>…       Check device management profiles
   mlx pack <folder> <out.mgapp>  Build an app package
   mlx image <repo> <out>         Pack preinstalled apps and the kernel for the iOS app
   mlx store <repo>               Pack Store/Sources and write Store/index.json
@@ -49,6 +52,26 @@ do {
             _ = try Parser.parse(String(contentsOfFile: f, encoding: .utf8), file: f)
             print("\(f): OK")
         }
+    case "fix" where args.count > 1:
+        for f in args.dropFirst() {
+            let r = Repair.fix(try String(contentsOfFile: f, encoding: .utf8), file: f)
+            try r.source.write(toFile: f, atomically: true, encoding: .utf8)
+            print("\(f): " + (r.changes.isEmpty ? "nothing to fix" : r.changes.joined(separator: "; ")) + (r.error.map { "\n  still wrong: \($0)" } ?? ""))
+        }
+    case "profile" where args.count > 1:
+        var bad = false
+        for f in args.dropFirst() {
+            do { print("\(f): OK\n  " + MDM.summary(try MDM.validate(String(contentsOfFile: f, encoding: .utf8))).joined(separator: "\n  ")) } catch { print("\(f): \(error)"); bad = true }
+        }
+        if bad { exit(1) }
+    case "test" where args.count > 1:
+        var bad = false
+        for f in args.dropFirst() {
+            let problems = try ProgramTest.run(String(contentsOfFile: f, encoding: .utf8), name: GridFS.name(f))
+            print("\(f): \(problems.isEmpty ? "OK" : problems.joined(separator: "\n  "))")
+            if !problems.isEmpty { bad = true }
+        }
+        if bad { exit(1) }
     case "pack" where args.count == 3:
         let (p, d) = try pack(args[1], .user)
         try d.write(to: URL(fileURLWithPath: args[2]))

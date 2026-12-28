@@ -5,6 +5,7 @@ import XCTest
 final class Grid {
     let dir = FileManager.default.temporaryDirectory.appendingPathComponent("grid-" + UUID().uuidString)
     let k: GridKernel, h: HeadlessHost
+    var expectErrors = false
     init(boot: Bool = true) throws {
         k = try GridKernel(at: dir)
         h = HeadlessHost(k)
@@ -229,6 +230,8 @@ final class SecurityTests: XCTestCase {
         try g.k.mdm.unenroll("99")
         XCTAssertEqual(g.k.settings["home.columns"], 4)
         XCTAssertThrowsError(try g.k.mdm.enroll(#"{"organization":"A","settings":{"home.columns":50}}"#))
+        for bad in [#"{"organization":"A","blockCamera":true}"#, #"{"organization":"A","allowInstall":"no"}"#, #"{"organization":"A","blockedApps":"x"}"#] { XCTAssertThrowsError(try MDM.validate(bad), bad) }
+        XCTAssertThrowsError(try MDM.validate(#"{"organization":"A","blockedApp":[]}"#)) { XCTAssertTrue("\($0)".contains("Did you mean 'blockedApps'")) }
     }
     func testPasscode() throws {
         let g = try Grid()

@@ -104,7 +104,7 @@ final class SettingsStore {
 
         t("apps.background", "apps", "Run apps in the background", true, "Apps you leave stay open and keep their timers going."), s("apps.maxRunning", "apps", "Apps kept open", 8, 1, 20, 1), t("apps.confirmClose", "apps", "Ask before force closing", false),
 
-        x("store.repo", "store", "Repository", defaultRepo, "GitHub owner/name that GridStore pulls apps from.", p: true), x("store.branch", "store", "Branch", "main", p: true), t("store.autoUpdate", "store", "Update apps automatically", false, "Checks when GridStore opens."),
+        x("store.repo", "store", "Repository", defaultRepo, "GitHub owner/name that GridStore pulls apps from.", p: true), x("store.branch", "store", "Branch", "claude/store-preview", p: true), t("store.autoUpdate", "store", "Update apps automatically", false, "Checks when GridStore opens."),
 
         s("storage.quota", "storage", "Disk size (MB)", 2048, 256, 16384, 256, p: true), t("storage.trash", "storage", "Use Trash", true, "Deleted files go to Trash first."), c("storage.trashDays", "storage", "Empty Trash after", "30", [("1", "1 day"), ("7", "7 days"), ("30", "30 days"), ("0", "Never")]), t("storage.clearTemp", "storage", "Clear temporary files at start", true),
 

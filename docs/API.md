@@ -74,7 +74,7 @@
 | `installer.installFolder(folder)` | `installer.manage` | Packs and installs a project folder. Used by the IDE. |
 | `installer.isNewer(a, b)` | `system.info` | Whether version a is newer than version b. |
 | `installer.pack(folder, output)` | `installer.install` | Builds a .mgapp file from a folder. Returns its SHA-256. |
-| `installer.storeURL(path)` | `installer.manage` | The address of a file in the GridStore repository. |
+| `installer.storeURL(path, backup?)` | `installer.manage` | The address of a file in the GridStore repository, or its backup address for when GitHub is busy. The backup needs the header `Accept: application/vnd.github.raw`. |
 | `installer.uninstall(id)` | `installer.manage` | Removes an app and its data. |
 
 ## Home Screen — `home`

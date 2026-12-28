@@ -34,6 +34,8 @@ struct Frame {
     /// How many screens are stacked; more than one means Back is possible.
     let depth: Int
     let millis: Double
+    /// The number of the last input event the program had dealt with when it drew this.
+    var handled = 0
 }
 
 /// One running program: its own thread, event queue, timers and permissions.
@@ -55,6 +57,7 @@ final class GridProcess {
     private let lock = NSCondition()
     private var queue: [Event] = []
     private var finished = false
+    private var inputs = 0
     private var isVisible = false
     private var dirty = true
 
@@ -73,7 +76,7 @@ final class GridProcess {
     var onExit: ((MLXError?) -> Void)?
 
     enum Event {
-        case handler(Int, [JSON])
+        case handler(Int, [JSON], Int)
         case named(String, JSON)
         /// The end of work announced with `beginAsync`.
         case call(Value, [JSON])
@@ -129,7 +132,13 @@ final class GridProcess {
         t.start()
     }
     func post(_ e: Event) { lock.lock(); if !finished { queue.append(e) } else if case .sync(let s) = e { s.signal() }; lock.signal(); lock.unlock() }
-    func send(_ handler: Int, _ args: [JSON] = []) { post(.handler(handler, args)) }
+    /// Delivers an input event and returns its number, which later frames report in `handled`.
+    @discardableResult
+    func send(_ handler: Int, _ args: [JSON] = []) -> Int {
+        lock.lock(); inputs += 1; let n = inputs; lock.unlock()
+        post(.handler(handler, args, n))
+        return n
+    }
     var visible: Bool {
         get { lock.lock(); defer { lock.unlock() }; return isVisible }
         set {
@@ -234,7 +243,9 @@ final class GridProcess {
         case .sync(let s): try render(); s.signal()
         case .redraw: dirty = true
         case .back: try guarded { try goBack() }
-        case .handler(let id, let a):
+        case .handler(let id, let a, let n):
+            handled = n
+            dirty = true
             guard let f = tables.last(where: { $0[id] != nil })?[id] else { return }
             try guarded { try callTrimmed(f, a.map(Value.init)) }
             dirty = true
@@ -294,6 +305,7 @@ final class GridProcess {
     // MARK: Rendering
 
     private var rendering = false
+    private var handled = 0
     private func render() throws {
         guard dirty, !rendering, !vm.isStopped, let root = screens.last, visible || runner == .kernel else { return }
         dirty = false
@@ -307,11 +319,11 @@ final class GridProcess {
             let tree = children.count == 1 ? children[0] : ViewNode(kind: "column", props: ["grow": true], handlers: [:], children: children, key: "0")
             tables.append(building)
             if tables.count > 64 { tables.removeFirst() }
-            kernel.host?.didRender(self, Frame(tree: tree, depth: screens.count, millis: Date().timeIntervalSince(t0) * 1000))
+            kernel.host?.didRender(self, Frame(tree: tree, depth: screens.count, millis: Date().timeIntervalSince(t0) * 1000, handled: handled))
         } catch let e as MLXError {
             if e.isKill { throw e }
             write("⚠️ \(e)")
-            kernel.host?.didRender(self, Frame(tree: ViewNode(kind: "failure", props: ["text": .str("\(e)")], handlers: [:], children: [], key: "failure"), depth: screens.count, millis: 0))
+            kernel.host?.didRender(self, Frame(tree: ViewNode(kind: "failure", props: ["text": .str("\(e)")], handlers: [:], children: [], key: "failure"), depth: screens.count, millis: 0, handled: handled))
         }
     }
 

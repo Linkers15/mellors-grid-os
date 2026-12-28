@@ -31,8 +31,9 @@ final class GridWindow: ObservableObject, Identifiable {
         }
     }
 
-    func send(_ n: ViewNode, _ event: String, _ args: [JSON] = []) {
-        if let h = n.handlers[event] { process.send(h, args) }
+    @discardableResult
+    func send(_ n: ViewNode, _ event: String, _ args: [JSON] = []) -> Int {
+        n.handlers[event].map { process.send($0, args) } ?? 0
     }
 }
 

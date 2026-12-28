@@ -1,14 +1,14 @@
 import SwiftUI
 
-/// Text the user is typing travels to the program and comes back in the next frame. Meanwhile more may have
-/// been typed, so values that are only an echo are recognised and ignored instead of undoing newer letters.
+/// Text being typed travels to the program and comes back in a later frame. The program's value replaces what is
+/// in the field only once the program has dealt with everything typed so far, so newer letters are never undone.
 struct FieldView: View {
     let node: ViewNode
     let window: GridWindow
     @EnvironmentObject var os: OSModel
     @State private var text = ""
-    @State private var sent: [String] = []
-    @State private var applied: String?
+    @State private var known = ""      // What the program has been told.
+    @State private var lastInput = 0
     @FocusState private var focused: Bool
 
     private var value: String { node.text("value") ?? "" }
@@ -28,6 +28,7 @@ struct FieldView: View {
             .autocorrectionDisabled(literal)
             .submitLabel(node.handlers["onSubmit"] == nil ? .done : .go)
             .onSubmit {
+                tell(text) // Return can arrive before the last letter was reported.
                 window.send(node, "onSubmit")
                 if node.text("keyboard") == "code" { focused = true }
             }
@@ -42,18 +43,18 @@ struct FieldView: View {
             let shape = RoundedRectangle(cornerRadius: max(8, os.radius - 2), style: .continuous)
             if glass { shape.fill(.ultraThinMaterial) } else if !plain { shape.fill(Color(uiColor: .tertiarySystemFill)) }
         }
-        .onAppear { applied = value; text = value; if value.isEmpty { applied = nil }; if node.flag("focus") { focused = true } }
-        .onChange(of: text) { new in
-            if new == applied { applied = nil; return }
-            applied = nil
-            sent.append(new)
-            window.send(node, "onChange", [.str(new)])
+        .onAppear { known = value; text = value; if node.flag("focus") { focused = true } }
+        .onChange(of: text) { tell($0) }
+        .onChange(of: window.tick) { _ in
+            guard text == known, (window.frame?.handled ?? 0) >= lastInput, value != text else { return }
+            known = value
+            text = value
         }
-        .onChange(of: value) { v in
-            if let i = sent.firstIndex(of: v) { sent.removeFirst(i + 1); return }
-            sent = []
-            if v != text { applied = v; text = v }
-        }
+    }
+    private func tell(_ new: String) {
+        guard new != known else { return }
+        known = new
+        lastInput = window.send(node, "onChange", [.str(new)])
     }
     private var literal: Bool { ["url", "email", "code", "number"].contains(node.text("keyboard") ?? "") || node.flag("secure") }
     private var keyboard: UIKeyboardType {

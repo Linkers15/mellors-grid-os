@@ -55,6 +55,20 @@ final class StoreTests: XCTestCase {
         XCTAssertEqual(g.h.lastPopup?.title, "Could not install Weather"); XCTAssertTrue(g.h.lastPopup!.message.contains("does not match"))
         XCTAssertNil(g.k.manifest("mellors.weather"))
     }
+    func testBusyGitHubUsesTheBackupAddress() throws {
+        let real = HTTP.testTransport!
+        HTTP.testTransport = { r in
+            guard let at = r.url.range(of: "/contents/") else { return .init(status: 429, headers: [:], body: Data(), url: r.url) }
+            XCTAssertEqual(r.headers["Accept"], "application/vnd.github.raw")
+            var q = r
+            q.url = "https://raw.githubusercontent.com/Linkers15/mellors-grid-os/main/" + r.url[at.upperBound...].replacingOccurrences(of: "?ref=main", with: "")
+            return try real(q)
+        }
+        let s = try open("grid.store")
+        wait("catalog") { s.has("Snake") }
+        s.tap("Snake"); g.h.answer(true); s.tap("Get")
+        XCTAssertNotNil(g.k.manifest("mellors.snake"))
+    }
     func testOfflineStoreExplainsItself() throws {
         HTTP.testTransport = { _ in throw MLXError("The Internet connection appears to be offline.", kind: "HTTPError") }
         let s = try open("grid.store")

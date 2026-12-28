@@ -16,13 +16,15 @@ fn state(a) {
 }
 fn updates() => (catalog ?? []).filter(fn(a) => state(a) == "Update")
 
-fn load() {
+fn load(backup = false) {
     loading = true
     problem = null
-    http.fetch(installer.storeURL("index.json"), {}, fn(r, failure) {
+    http.fetch(installer.storeURL("index.json", backup), {headers: backup ? {Accept: "application/vnd.github.raw"} : {}}, fn(r, failure) {
+        // GitHub limits how often one network may ask. Its other address is counted separately.
+        if !backup && r != null && (r.status == 429 || r.status >= 500) { load(true); return }
         loading = false
         if failure != null { problem = failure } else if !r.ok {
-            problem = r.status == 404 ? "The repository ${settings.get("store.repo")} has no Store/index.json on branch ${settings.get("store.branch")}. If the repository is private, make it public." : "GitHub answered ${r.status}"
+            problem = r.status == 404 ? "The repository ${settings.get("store.repo")} has no Store/index.json on branch ${settings.get("store.branch")}. If the repository is private, make it public." : r.status in [403, 429] ? "GitHub is getting too many requests from your network. Wait a few minutes and try again." : "GitHub answered ${r.status}"
         } else {
             try {
                 let found = json.parse(r.body)
@@ -119,9 +121,9 @@ view Updates() {
 }
 
 ui.run(view() {
-    ui.screen("GridStore", large: true, search: query, onSearch: fn(v) { query = v }, actions: [{symbol: "arrow.clockwise", title: "Refresh", action: load}]) {
+    ui.screen("GridStore", large: true, search: query, onSearch: fn(v) { query = v }, actions: [{symbol: "arrow.clockwise", title: "Refresh", action: fn() { load() }}]) {
         ui.picker(tab, [{value: "browse", label: "Browse"}, {value: "updates", label: "Updates"}], fn(v) { tab = v }, style: "segments")
-        if problem != null { ui.card { ui.text(problem, color: "orange", size: 14); ui.button("Try again", load, kind: "plain") } }
+        if problem != null { ui.card { ui.text(problem, color: "orange", size: 14); ui.button("Try again", fn() { load() }, kind: "plain") } }
         if catalog == null {
             if loading { ui.spinner() }
         } else if tab == "browse" { Browse() } else { Updates() }

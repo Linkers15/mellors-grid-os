@@ -8,7 +8,7 @@ struct EditorView: View {
 
     var body: some View {
         let code = node.kind == "code"
-        TextArea(value: node.text("value") ?? "", code: code, highlight: code && !node.flag("plain"), readonly: node.flag("readonly"), focus: node.flag("focus"), errorLine: node.num("errorLine")?.safeInt,
+        TextArea(value: node.text("value") ?? "", code: code, highlight: code && !node.flag("plain"), readonly: node.flag("readonly"), focus: node.flag("focus"), handled: window.frame?.handled ?? 0, errorLine: node.num("errorLine")?.safeInt,
                  size: (code ? os.number("developer.fontSize") : 17) * os.number("accessibility.textScale"), tab: Int(os.number("developer.tabWidth")), numbers: code && os.flag("developer.lineNumbers")) { window.send(node, "onChange", [.str($0)]) }
             .overlay(alignment: .topLeading) {
                 if let p = node.text("placeholder"), (node.text("value") ?? "").isEmpty { Text(p).font(os.font(17)).foregroundColor(.secondary).padding(.horizontal, 17).padding(.vertical, 12).allowsHitTesting(false) }
@@ -20,11 +20,12 @@ struct EditorView: View {
 struct TextArea: UIViewRepresentable {
     let value: String
     let code: Bool, highlight: Bool, readonly: Bool, focus: Bool
+    let handled: Int
     let errorLine: Int?
     let size: Double
     let tab: Int
     let numbers: Bool
-    let changed: (String) -> Void
+    let changed: (String) -> Int
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -53,21 +54,20 @@ struct TextArea: UIViewRepresentable {
         c.parent = self
         v.isEditable = !readonly
         let font: UIFont = code ? .monospacedSystemFont(ofSize: size, weight: .regular) : .systemFont(ofSize: size)
-        let restyle = c.styled != value || c.size != size
+        let resized = c.size != size
         if v.text != value {
-            // The same echo rule as single-line fields: only a value the program chose replaces what is typed.
-            if let i = c.sent.firstIndex(of: value) { c.sent.removeFirst(i + 1) } else {
-                c.sent = []
+            // The same rule as single-line fields: wait until the program has seen everything typed.
+            if handled >= c.lastInput {
                 let at = v.selectedRange
                 v.text = value
                 v.selectedRange = NSRange(location: min(at.location, (value as NSString).length), length: 0)
             }
-        } else { c.sent = [] }
+        }
         v.numbers = numbers
         v.errorLine = errorLine
         v.numberFont = .monospacedDigitSystemFont(ofSize: size * 0.8, weight: .regular)
         v.textContainerInset = UIEdgeInsets(top: 12, left: numbers ? CGFloat(size * 2.6) : 12, bottom: 40, right: 12)
-        if restyle {
+        if resized || c.styled != v.text {
             c.size = size
             c.style(v, font)
         }
@@ -76,16 +76,15 @@ struct TextArea: UIViewRepresentable {
 
     final class Coordinator: NSObject, UITextViewDelegate {
         var parent: TextArea?
-        var sent: [String] = []
+        var lastInput = 0
         var styled: String?
         var size = 0.0
 
         func textViewDidChange(_ v: UITextView) {
             guard let parent else { return }
             let t = v.text ?? ""
-            sent.append(t)
             style(v, v.font ?? .systemFont(ofSize: parent.size))
-            parent.changed(t)
+            lastInput = parent.changed(t)
         }
         func scrollViewDidScroll(_ s: UIScrollView) { s.setNeedsDisplay() }
 

@@ -156,7 +156,7 @@ struct ReviewView: View {
             }
             .frame(maxHeight: 340)
             .fixedSize(horizontal: false, vertical: r.items.count + r.notes.count < 3)
-            Button { item.answer(zip(r.items, choices).map { ReviewItem(capability: $0.capability, allowed: $1) }) } label: { Text(script ? "Run with these choices" : "Open with these choices").frame(maxWidth: .infinity) }
+            Button { item.answer(zip(r.items, choices).map { ReviewItem(capability: $0.capability, allowed: $1) }) } label: { Text((script ? "Run" : "Open") + (r.items.isEmpty ? "" : " with these choices")).frame(maxWidth: .infinity) }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
             Button(script ? "Don't run" : "Don't open", role: .cancel) { item.answer(nil) }

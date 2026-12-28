@@ -7,7 +7,7 @@ let package = Package(
     name: "mlx",
     platforms: [.macOS(.v13), .iOS(.v16)],
     targets: [
-        .executableTarget(name: "mlx", path: ".", exclude: ["App", "Config", "SystemApps", "Kernel", "Store", "System", "docs", "scripts", "Tests", "UITests", "README.md", "MellorsGridOS.xcodeproj"],
+        .executableTarget(name: "mlx", path: ".", exclude: ["App", "Config", "SystemApps", "Kernel", "Store", "docs", "scripts", "Tests", "UITests", "README.md", "MellorsGridOS.xcodeproj"],
                           sources: ["Core", "CLI"]),
         .testTarget(name: "CoreTests", dependencies: ["mlx"], path: "Tests"),
     ]

@@ -46,10 +46,9 @@ final class ScreenTests: XCTestCase {
         tapRow("Scripts")
         tapRow("hello.mlx")
         app.buttons["Run"].tap()
-        let run = app.buttons["Run with these choices"]
-        XCTAssertTrue(run.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Don't run"].waitForExistence(timeout: 10))
         shot("Script warning")
-        run.tap()
+        app.buttons["Run"].firstMatch.tap()
         app.buttons["Say hello"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Hello, world!"].waitForExistence(timeout: 5))
         shot("Popup")
@@ -64,6 +63,7 @@ final class ScreenTests: XCTestCase {
         icon("Terminal").tap()
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Type help'")).firstMatch.waitForExistence(timeout: 10))
         app.typeText("ps\n")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Home Screen'")).firstMatch.waitForExistence(timeout: 5), "ps did not run")
         shot("Terminal")
     }
 }

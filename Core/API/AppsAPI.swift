@@ -75,11 +75,13 @@ enum AppsAPI {
             let d = try folderPackage(vm, try a.str(0))
             return try vm.kernel.install(d, expectedHash: nil, from: "a project folder", trusted: false).map { .str($0.id) } ?? null
         }
-        b.add("installer", "storeURL(path)", .installerManage, "The address of a file in the GridStore repository.") { vm, a in .str(storeURL(vm.kernel, try a.str(0))) }
+        b.add("installer", "storeURL(path, backup?)", .installerManage, "The address of a file in the GridStore repository, or its backup address for when GitHub is busy. The backup needs the header `Accept: application/vnd.github.raw`.") { vm, a in .str(storeURL(vm.kernel, try a.str(0), backup: a[1].truthy)) }
         b.add("installer", "fromStore(path, hash, update?)", .installerManage, "Downloads an app from the GridStore repository, checks it against its SHA-256, and installs it. With `update`, an app that needs nothing new is updated without asking.") { vm, a in
-            let url = storeURL(vm.kernel, try a.str(0)), hash = try a.str(1)
+            let hash = try a.str(1)
             guard hash.count == 64 else { throw MLXError("GridStore lists no valid hash for this app", kind: "PackageError") }
-            let r = try HTTP.send(.init(url: url, method: "GET", headers: [:], body: nil, timeout: 120), vm.kernel.settings)
+            func fetch(backup: Bool) throws -> HTTP.Response { try HTTP.send(.init(url: storeURL(vm.kernel, try a.str(0), backup: backup), method: "GET", headers: backup ? ["Accept": "application/vnd.github.raw"] : [:], body: nil, timeout: 120), vm.kernel.settings) }
+            var r = try fetch(backup: false)
+            if r.status == 429 || r.status >= 500 { r = try fetch(backup: true) }
             guard r.status == 200 else { throw MLXError("GridStore answered \(r.status) for this app", kind: "HTTPError") }
             var confirm = true
             if a[2].truthy, let new = try? AppPackage(r.body), let old = vm.kernel.manifest(new.manifest.id) { confirm = !Set(new.manifest.permissions).isSubset(of: Set(old.permissions)) || !new.undeclared.isEmpty }
@@ -90,8 +92,11 @@ enum AppsAPI {
         b.add("installer", "isNewer(a, b)", .systemInfo, "Whether version a is newer than version b.") { _, a in .bool(isNewer(try a.str(0), than: try a.str(1))) }
     }
 
-    static func storeURL(_ k: GridKernel, _ path: String) -> String {
+    static func storeURL(_ k: GridKernel, _ path: String, backup: Bool = false) -> String {
         let ok = CharacterSet.urlPathAllowed
+        func clean(_ s: String) -> String { s.addingPercentEncoding(withAllowedCharacters: ok) ?? "" }
+        let file = "Store" + GridFS.normalize(path)
+        if backup { return "https://api.github.com/repos/\(clean(k.settings.str("store.repo")))/contents/\(clean(file))?ref=\(clean(k.settings.str("store.branch")))" }
         let p = [k.settings.str("store.repo"), k.settings.str("store.branch"), "Store", GridFS.normalize(path).dropFirst().description].map { $0.addingPercentEncoding(withAllowedCharacters: ok) ?? "" }
         return "https://raw.githubusercontent.com/" + p.joined(separator: "/")
     }

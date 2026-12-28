@@ -211,6 +211,15 @@ final class AppTests: XCTestCase {
         run("df"); run("apps"); run("help"); run("info"); run("log"); run("find hello"); sees("/Home/Scripts/hello.mlx"); run("api clipboard"); run("nonsense"); sees("Unknown command")
         run("cat /System/Config/secure.json"); sees("private")
     }
+    func testFramesReportHandledInput() throws {
+        let n = try open("grid.notes")
+        let last = n.p.send(n.tree.find { $0.handlers["onSearch"] != nil }!.handlers["onSearch"]!, ["a"])
+        n.p.settle()
+        XCTAssertEqual(g.h.frame(n.p)?.handled, last)
+        // Input for something no longer on screen still counts as dealt with.
+        let gone = n.p.send(999_999); n.p.settle()
+        XCTAssertEqual(g.h.frame(n.p)?.handled, gone)
+    }
     func testIDE() throws {
         try g.k.settings.set("developer.enabled", true, protected: true)
         let i = try open("grid.ide")

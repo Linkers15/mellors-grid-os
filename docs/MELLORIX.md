@@ -1,5 +1,7 @@
 # Mellorix language guide
 
+New to programming? Start with [Mellorix for beginners](../Store/Sources/learn/guide.md).
+
 Source files end in `.mlx`. Statements end at the end of the line; `;` separates several on one line.
 
 ## Values

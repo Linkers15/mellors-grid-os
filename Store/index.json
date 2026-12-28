@@ -299,6 +299,32 @@
     },
     {
       "author": "Mellors",
+      "category": "Education",
+      "description": "A beginner's guide to writing apps for Grid OS. Twelve short lessons, each with a whole program to copy into the Mellorix IDE and something to try. No experience needed.",
+      "developerOnly": false,
+      "entry": "main.mlx",
+      "icon": {
+        "colors": [
+          "#FF9A3C",
+          "#5E5CE6"
+        ],
+        "file": "",
+        "symbol": "graduationcap.fill"
+      },
+      "id": "mellors.learn",
+      "name": "Learn Mellorix",
+      "opens": [],
+      "path": "apps/mellors.learn-1.0.0.mgapp",
+      "permissions": [
+        "system.clipboard"
+      ],
+      "sha256": "6de2080c78b9eb25ab265ea5b95dcc826d45c0239c1dacd82b866a74ae7f02ff",
+      "size": 16334,
+      "summary": "Make your first app, step by step.",
+      "version": "1.0.0"
+    },
+    {
+      "author": "Mellors",
       "category": "Games",
       "description": "Turn over two cards at a time and remember what you saw. Three sizes, with your best result for each.",
       "developerOnly": false,
@@ -446,8 +472,8 @@
         "fs.read",
         "system.clipboard"
       ],
-      "sha256": "042e4ca7f3f1425a67e0948fc2e336fb28f9afe5d851a143548352b4a28d1f29",
-      "size": 17216,
+      "sha256": "ea958ce4093dc21aa2f9b6146f441770f60538ccda015914bf3178dbe5bb39f0",
+      "size": 17251,
       "summary": "Build a management profile by tapping.",
       "version": "1.0.0"
     },

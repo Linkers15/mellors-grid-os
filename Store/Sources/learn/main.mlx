@@ -1,0 +1,54 @@
+// Shows guide.md one lesson at a time. The same file can be read on GitHub.
+use system, files, popups, ui
+
+let lessons = read()
+var done = files.exists("done.json") ? json.parse(files.read("done.json")) : []
+
+// Splits the guide at its headings, and each lesson into text and code.
+fn read() {
+    let parts = files.asset("guide.md").split("\n## ")
+    return [...1..parts.length].map(fn(n) {
+        let lines = parts[n].lines()
+        let blocks = parts[n].split("\n").slice(1).join("\n").split("```")
+        return {title: lines[0], blocks: blocks.map(fn(b, i) => {code: i % 2 == 1, text: i % 2 == 1 ? b.split("\n").slice(1).join("\n").trim() : b.trim()}).filter(fn(b) => b.text != "")}
+    })
+}
+fn copy(text) {
+    try {
+        system.copy(text)
+        popups.alert("Copied", "In the Mellorix IDE, tap Paste AI code. It makes a new project from any program you copied.")
+    } catch e { popups.alert("Cannot copy", e.message) }
+}
+fn finish(i) {
+    if !(i in done) { done.push(i); files.write("done.json", json.stringify(done)); system.haptic("success") }
+    ui.pop()
+    if i + 1 < lessons.length { open(i + 1) }
+}
+fn open(i) {
+    let lesson = lessons[i]
+    ui.push(view() {
+        ui.screen(lesson.title) {
+            for n, b in lesson.blocks {
+                if b.code {
+                    ui.card(key: "${n}") {
+                        ui.text(b.text, mono: true, size: 13, select: true)
+                        ui.button("Copy program", fn() { copy(b.text) }, symbol: "doc.on.doc", small: true, kind: "tinted")
+                    }
+                } else { ui.markdown(b.text, key: "${n}") }
+            }
+            ui.button(i + 1 < lessons.length ? "Done, next lesson" : "Finish", fn() { finish(i) }, symbol: "checkmark", width: "fill")
+        }
+    })
+}
+
+ui.run(view() {
+    ui.screen("Learn Mellorix", large: true) {
+        ui.card {
+            ui.text(done.length == lessons.length ? "You finished every lesson. Go and build something!" : "${done.length} of ${lessons.length} lessons done", weight: "semibold")
+            ui.progress(done.length / lessons.length)
+        }
+        ui.section {
+            for i, l in lessons { ui.item(l.title, fn() { open(i) }, key: "${i}", symbol: i in done ? "checkmark" : "${i + 1}.circle.fill", color: i in done ? "green" : "indigo", chevron: true) }
+        }
+    }
+})

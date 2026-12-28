@@ -215,10 +215,10 @@ final class AppTests: XCTestCase {
         let n = try open("grid.notes")
         let last = n.p.send(n.tree.find { $0.handlers["onSearch"] != nil }!.handlers["onSearch"]!, ["a"])
         n.p.settle()
-        XCTAssertEqual(g.h.frame(n.p)?.handled, last)
+        XCTAssertEqual(g.h.frame(n.p)?.tree.handled, last)
         // Input for something no longer on screen still counts as dealt with.
         let gone = n.p.send(999_999); n.p.settle()
-        XCTAssertEqual(g.h.frame(n.p)?.handled, gone)
+        XCTAssertEqual(g.h.frame(n.p)?.tree.handled, gone)
     }
     func testIDE() throws {
         try g.k.settings.set("developer.enabled", true, protected: true)

@@ -100,12 +100,15 @@ struct CameraNodeView: View {
                     }
                 }
             }
-            .onAppear { update(); os.camera.appeared() }
+            .onAppear { update(side, flash); os.camera.appeared() }
             .onDisappear { os.camera.disappeared() }
-            .onChange(of: node.text("side")) { _ in update() }
-            .onChange(of: node.text("flash")) { _ in update() }
+            // The changed value comes from the parameter; `node` in these closures is still the old one.
+            .onChange(of: side) { update($0, flash) }
+            .onChange(of: flash) { update(side, $0) }
     }
-    private func update() { os.camera.show(side: node.text("side") ?? "back", flash: node.text("flash") ?? "off") }
+    private var side: String { node.text("side") ?? "back" }
+    private var flash: String { node.text("flash") ?? "off" }
+    private func update(_ side: String, _ flash: String) { os.camera.show(side: side, flash: flash) }
 
     struct Preview: UIViewRepresentable {
         let session: AVCaptureSession

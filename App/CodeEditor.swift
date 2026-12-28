@@ -8,7 +8,7 @@ struct EditorView: View {
 
     var body: some View {
         let code = node.kind == "code"
-        TextArea(value: node.text("value") ?? "", code: code, highlight: code && !node.flag("plain"), readonly: node.flag("readonly"), focus: node.flag("focus"), handled: window.frame?.handled ?? 0, errorLine: node.num("errorLine")?.safeInt,
+        TextArea(value: node.text("value") ?? "", code: code, highlight: code && !node.flag("plain"), readonly: node.flag("readonly"), focus: node.flag("focus"), handled: node.handled, errorLine: node.num("errorLine")?.safeInt,
                  size: (code ? os.number("developer.fontSize") : 17) * os.number("accessibility.textScale"), tab: Int(os.number("developer.tabWidth")), numbers: code && os.flag("developer.lineNumbers")) { window.send(node, "onChange", [.str($0)]) }
             .overlay(alignment: .topLeading) {
                 if let p = node.text("placeholder"), (node.text("value") ?? "").isEmpty { Text(p).font(os.font(17)).foregroundColor(.secondary).padding(.horizontal, 17).padding(.vertical, 12).allowsHitTesting(false) }

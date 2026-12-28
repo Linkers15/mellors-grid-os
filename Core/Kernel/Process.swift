@@ -8,7 +8,10 @@ final class ViewNode {
     let handlers: [String: Int]
     let children: [ViewNode]
     let key: String
-    init(kind: String, props: [String: JSON], handlers: [String: Int], children: [ViewNode], key: String) {
+    /// The number of the last input event the program had dealt with when it chose these values.
+    let handled: Int
+    init(kind: String, props: [String: JSON], handlers: [String: Int], children: [ViewNode], key: String, handled: Int = 0) {
+        self.handled = handled
         self.kind = kind; self.props = props; self.handlers = handlers; self.children = children; self.key = key
     }
     func text(_ k: String) -> String? {
@@ -34,8 +37,6 @@ struct Frame {
     /// How many screens are stacked; more than one means Back is possible.
     let depth: Int
     let millis: Double
-    /// The number of the last input event the program had dealt with when it drew this.
-    var handled = 0
 }
 
 /// One running program: its own thread, event queue, timers and permissions.
@@ -132,7 +133,7 @@ final class GridProcess {
         t.start()
     }
     func post(_ e: Event) { lock.lock(); if !finished { queue.append(e) } else if case .sync(let s) = e { s.signal() }; lock.signal(); lock.unlock() }
-    /// Delivers an input event and returns its number, which later frames report in `handled`.
+    /// Delivers an input event and returns its number, which later elements report in `handled`.
     @discardableResult
     func send(_ handler: Int, _ args: [JSON] = []) -> Int {
         lock.lock(); inputs += 1; let n = inputs; lock.unlock()
@@ -319,11 +320,11 @@ final class GridProcess {
             let tree = children.count == 1 ? children[0] : ViewNode(kind: "column", props: ["grow": true], handlers: [:], children: children, key: "0")
             tables.append(building)
             if tables.count > 64 { tables.removeFirst() }
-            kernel.host?.didRender(self, Frame(tree: tree, depth: screens.count, millis: Date().timeIntervalSince(t0) * 1000, handled: handled))
+            kernel.host?.didRender(self, Frame(tree: tree, depth: screens.count, millis: Date().timeIntervalSince(t0) * 1000))
         } catch let e as MLXError {
             if e.isKill { throw e }
             write("⚠️ \(e)")
-            kernel.host?.didRender(self, Frame(tree: ViewNode(kind: "failure", props: ["text": .str("\(e)")], handlers: [:], children: [], key: "failure"), depth: screens.count, millis: 0, handled: handled))
+            kernel.host?.didRender(self, Frame(tree: ViewNode(kind: "failure", props: ["text": .str("\(e)")], handlers: [:], children: [], key: "failure"), depth: screens.count, millis: 0))
         }
     }
 
@@ -348,6 +349,6 @@ final class GridProcess {
             } else { props[k] = try v.json() }
         }
         let id = props["key"].flatMap { $0.string ?? $0.number.map(formatNumber) } ?? key
-        return ViewNode(kind: n.kind, props: props, handlers: handlers, children: try n.children.enumerated().map { try snapshot($1, "\($0)", depth + 1) }, key: id)
+        return ViewNode(kind: n.kind, props: props, handlers: handlers, children: try n.children.enumerated().map { try snapshot($1, "\($0)", depth + 1) }, key: id, handled: handled)
     }
 }

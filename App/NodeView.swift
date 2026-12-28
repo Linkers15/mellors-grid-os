@@ -287,7 +287,7 @@ struct ScreenView<Content: View>: View {
             .foregroundColor(dark ? .white : nil)
             if large { Text(node.text("title") ?? "").font(os.font(32, "bold")).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 18).padding(.bottom, 8).accessibilityAddTraits(.isHeader) }
             if node.handlers["onSearch"] != nil {
-                FieldView(node: ViewNode(kind: "input", props: ["value": node.props["search"] ?? "", "placeholder": "Search", "symbol": "magnifyingglass"], handlers: ["onChange": node.handlers["onSearch"]!], children: [], key: "search"), window: window)
+                FieldView(node: ViewNode(kind: "input", props: ["value": node.props["search"] ?? "", "placeholder": "Search", "symbol": "magnifyingglass"], handlers: ["onChange": node.handlers["onSearch"]!], children: [], key: "search", handled: node.handled), window: window)
                     .padding(.horizontal, 16).padding(.bottom, 8)
             }
             if node.props["scroll"] == .bool(false) {

@@ -57,7 +57,11 @@ final class ScreenTests: XCTestCase {
     func testDeveloperModeAddsTerminal() {
         icon("Settings").tap()
         tapRow("Developer")
-        app.switches.firstMatch.tap()
+        let toggle = app.switches.firstMatch
+        toggle.tap()
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertEqual(toggle.value as? String, "1", "the switch jumped back")
+        shot("Developer Mode")
         goHome()
         XCTAssertTrue(icon("Terminal").waitForExistence(timeout: 10))
         icon("Terminal").tap()

@@ -56,6 +56,7 @@ struct GridImage: View {
     var maxPixels: Double = 1600
     @State private var image: UIImage?
     @State private var failed = false
+    @State private var wanted = ""
 
     var body: some View {
         ZStack {
@@ -72,8 +73,9 @@ struct GridImage: View {
 
     private func load(_ s: String) {
         failed = false
+        wanted = s
         os.images.load(s, maxPixels: maxPixels, os.kernel) { i in
-            guard s == src || i == nil else { return }
+            guard s == wanted else { return } // A newer picture was asked for meanwhile.
             image = i
             failed = i == nil
         }

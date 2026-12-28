@@ -1,5 +1,10 @@
 import SwiftUI
 
+/// A program's value for a control, and how much input it had seen when it chose it. Controls watch this pair and
+/// read it from the closure's parameter: SwiftUI runs `onChange` closures with the previous view's properties, so
+/// reading `node` there would give the value from one frame ago.
+private struct Told<T: Equatable>: Equatable { let value: T, handled: Int }
+
 /// Text being typed travels to the program and comes back in a later frame. The program's value replaces what is
 /// in the field only once the program has dealt with everything typed so far, so newer letters are never undone.
 struct FieldView: View {
@@ -45,10 +50,10 @@ struct FieldView: View {
         }
         .onAppear { known = value; text = value; if node.flag("focus") { focused = true } }
         .onChange(of: text) { tell($0) }
-        .onChange(of: window.tick) { _ in
-            guard text == known, (window.frame?.handled ?? 0) >= lastInput, value != text else { return }
-            known = value
-            text = value
+        .onChange(of: Told(value: value, handled: node.handled)) { now in
+            guard text == known, now.handled >= lastInput, now.value != text else { return }
+            known = now.value
+            text = now.value
         }
     }
     private func tell(_ new: String) {
@@ -73,11 +78,12 @@ struct SwitchView: View {
     let node: ViewNode
     let window: GridWindow
     @State private var on = false
+    @State private var lastInput = 0
     var body: some View {
-        Toggle(node.text("label") ?? "", isOn: Binding(get: { on }, set: { on = $0; window.send(node, "onChange", [.bool($0)]) }))
+        Toggle(node.text("label") ?? "", isOn: Binding(get: { on }, set: { on = $0; lastInput = window.send(node, "onChange", [.bool($0)]) }))
             .modifier(HideLabel(on: node.text("label") == nil))
             .onAppear { on = node.flag("value") }
-            .onChange(of: window.tick) { _ in on = node.flag("value") }
+            .onChange(of: Told(value: node.flag("value"), handled: node.handled)) { if $0.handled >= lastInput { on = $0.value } }
     }
     private struct HideLabel: ViewModifier {
         let on: Bool
@@ -90,15 +96,16 @@ struct SliderView: View {
     let window: GridWindow
     @State private var value = 0.0
     @State private var dragging = false
+    @State private var lastInput = 0
     var body: some View {
         let lo = node.num("min") ?? 0, hi = max(lo + 0.0001, node.num("max") ?? 1), step = max(0.0001, node.num("step") ?? 0.01)
         Slider(value: Binding(get: { max(lo, min(hi, value)) }, set: { v in
             // Rounded so steps like 0.05 do not pick up floating point dust.
             let clean = (v * 10000).rounded() / 10000
-            if clean != value { value = clean; window.send(node, "onChange", [.num(clean)]) }
+            if clean != value { value = clean; lastInput = window.send(node, "onChange", [.num(clean)]) }
         }), in: lo...hi, step: min(step, hi - lo)) { dragging = $0 }
             .onAppear { value = node.num("value") ?? lo }
-            .onChange(of: window.tick) { _ in if !dragging { value = node.num("value") ?? lo } }
+            .onChange(of: Told(value: node.num("value") ?? lo, handled: node.handled)) { if !dragging, $0.handled >= lastInput { value = $0.value } }
     }
 }
 

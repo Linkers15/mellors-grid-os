@@ -6,7 +6,7 @@ import UserNotifications
 final class GridWindow: ObservableObject, Identifiable {
     let process: GridProcess
     @Published private(set) var frame: Frame?
-    /// Goes up with every frame, so controls can fall back to the value the program really has.
+    /// Goes up with every frame, so lists that follow their end know when to scroll.
     @Published private(set) var tick = 0
     var id: Int { process.pid }
     private let lock = NSLock()

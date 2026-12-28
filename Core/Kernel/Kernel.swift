@@ -7,7 +7,7 @@ struct SystemImage {
 }
 
 final class GridKernel {
-    static let version = "1.0.0"
+    static let version = "1.1.0"
 
     let fs: GridFS
     let settings: SettingsStore

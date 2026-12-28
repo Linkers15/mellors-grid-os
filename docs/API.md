@@ -162,7 +162,7 @@
 | `ui.push(view)` | `ui.draw` | Opens another screen on top, with a Back button. |
 | `ui.redraw()` | `ui.draw` | Updates the screen now, for use in the middle of long work. |
 | `ui.row(children?)` | `ui.draw` | Places children side by side. `gap`, `align`. |
-| `ui.run(view)` | `ui.draw` | Shows a view as the program's window. The view runs again after every event. |
+| `ui.run(view)` | `ui.draw` | Shows a view as the program's window. The view runs again after every event. Calling it again replaces the first screen. |
 | `ui.screen(title?, children?)` | `ui.draw` | A full screen with a title bar. Takes `actions` (a list of `{symbol, title, action}`), `scroll`, `back`, `search` and `onSearch`. |
 | `ui.scroll(children?)` | `ui.draw` | Scrolls its children. `horizontal`. |
 | `ui.section(title?, children?)` | `ui.draw` | A titled group of rows. `footer`. |
@@ -282,7 +282,7 @@
 
 | Function | Needs | What it does |
 |---|---|---|
-| `mdm.check(profile)` | `mdm.status` | Checks a JSON profile without using it. Returns `{ok, error, rules}`, where rules says in words what it would do. |
+| `mdm.check(profile)` | `mdm.status` | Checks a JSON profile without using it, and fixes small mistakes. Returns `{ok, error, rules, profile, changes}`, where rules says in words what it would do. |
 | `mdm.enroll(profile)` | `mdm.manage` | Shows what a JSON profile would do and applies it if the user agrees. |
 | `mdm.iosManaged()` | `mdm.status` | Configuration an iOS MDM server sent to this app, if any. |
 | `mdm.policy()` | `mdm.manage` | The full profile. |

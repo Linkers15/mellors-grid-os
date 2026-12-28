@@ -158,11 +158,11 @@ fn saveProfile(code) {
         }
         return
     }
-    let organization = json.parse(code).organization
+    let organization = json.parse(check.profile).organization
     attempt(fn() {
         let path = fs.freeName("/Home/Documents", organization.lower().matches("[a-z0-9]+").flat().join("-") + "-profile.json")
-        fs.write(path, code)
-        popups.alert("Profile saved", "It would do this:\n${check.rules.map(fn(r) => "• " + r).join("\n") || "Nothing yet"}\n\nTo use it, open Settings > Device management > Add a profile and choose ${path.split("/").last}.")
+        fs.write(path, check.profile)
+        popups.alert("Profile saved", "It would do this:\n${check.rules.map(fn(r) => "• " + r).join("\n") || "Nothing yet"}\n\n${check.changes.length > 0 ? "Fixed: ${check.changes.join(", ")}\n\n" : ""}Read the list above carefully: a model can add rules you did not ask for. To use it, open Settings > Device management > Add a profile and choose ${path.split("/").last}.")
     })
 }
 

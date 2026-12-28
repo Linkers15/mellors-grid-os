@@ -93,7 +93,7 @@ final class LanguageTests: XCTestCase {
         fails("json.parse(\"{\")", "ParseError")
     }
     func testForgivesHarmlessSlips() {
-        check("use random, math\nprint(random.int(2, 2), \"5\" * 2, \"7\" > 3, num(\"\"), str(2.5).fixed(2))", "2 10 true 0 2.50")
+        check("use random, math\nprint(random.int(2, 2), \"5\" * 2, \"7\" > 3, num(\"\"), str(2.5).fixed(2), null > 1)", "2 10 true 0 2.50 false")
         check("fn f(n) => match n { ..5 => 1, _ => 0 }".replacingOccurrences(of: "..5", with: "0..5") + "\nprint(match 40 { 0..30 => \"a\", 30.. => \"b\" })", "b")
         check("let l = [1, 2, 3]\nrandom.shuffle(l)\nprint(l.sort())", "[1, 2, 3]")
     }

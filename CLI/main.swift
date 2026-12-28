@@ -61,7 +61,7 @@ do {
     case "profile" where args.count > 1:
         var bad = false
         for f in args.dropFirst() {
-            do { print("\(f): OK\n  " + MDM.summary(try MDM.validate(String(contentsOfFile: f, encoding: .utf8))).joined(separator: "\n  ")) } catch { print("\(f): \(error)"); bad = true }
+            do { print("\(f): OK\n  " + MDM.summary(try MDM.validate(MDM.repair(String(contentsOfFile: f, encoding: .utf8)).text)).joined(separator: "\n  ")) } catch { print("\(f): \(error)"); bad = true }
         }
         if bad { exit(1) }
     case "test" where args.count > 1:

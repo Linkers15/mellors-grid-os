@@ -19,15 +19,39 @@ final class MDM {
         kernel.settings.forced = p["settings"].object?.filter { SettingsStore.byKey[$0.key]?.accepts($0.value) ?? false } ?? [:]
     }
 
+    static let rules: Set = ["organization", "message", "settings", "blockedCapabilities", "blockedApps", "allowedApps", "allowInstall", "allowUninstall", "allowScripts", "requirePasscode", "removalCode", "url", "erase"]
+
+    /// Puts right what AI models get wrong in profiles: comments and trailing commas, and rules written among the
+    /// settings or the other way round. Returns the text unchanged if it still is not JSON.
+    static func repair(_ text: String) -> (text: String, changes: [String]) {
+        var changes: [String] = [], t = text
+        if (try? JSON.parse(t)) == nil {
+            t = t.replacingOccurrences(of: "(?m)^\\s*//.*$", with: "", options: .regularExpression).replacingOccurrences(of: ",(\\s*[}\\]])", with: "$1", options: .regularExpression)
+            guard (try? JSON.parse(t)) != nil else { return (text, []) }
+            changes.append("Removed comments and extra commas")
+        }
+        guard var top = (try? JSON.parse(t))?.object else { return (text, []) }
+        var settings = top["settings"]?.object ?? [:], moved = false
+        for (k, v) in settings where rules.contains(k) { settings[k] = nil; if top[k] == nil { top[k] = v }; changes.append("Moved '\(k)' out of the settings"); moved = true }
+        for (k, v) in top where SettingsStore.byKey[k] != nil { top[k] = nil; if settings[k] == nil { settings[k] = v }; changes.append("Moved '\(k)' into the settings"); moved = true }
+        // `"lock.auto": 60` and `"home.columns": "5"` have the right value in the wrong form.
+        for (k, v) in settings {
+            guard let s = SettingsStore.byKey[k], !s.accepts(v) else { continue }
+            let other: JSON? = v.number.map { .str(formatNumber($0)) } ?? v.string.flatMap { Double($0).map { .num($0) } ?? ($0 == "true" ? true : $0 == "false" ? false : nil) }
+            if let other, s.accepts(other) { settings[k] = other; changes.append("Wrote '\(k)' the way it is expected"); moved = true }
+        }
+        if moved { top["settings"] = settings.isEmpty ? nil : .obj(settings); t = JSON.obj(top).encoded(pretty: true) + "\n" }
+        return (t, changes.sorted())
+    }
+
     static func validate(_ text: String) throws -> JSON {
         func bad(_ m: String) -> MLXError { MLXError("Management profile: \(m)", kind: "PolicyError") }
         let j: JSON
         do { j = try JSON.parse(text) } catch { throw bad("\(error)") }
         guard let org = j["organization"].string, !org.isEmpty else { throw bad("'organization' is missing") }
         for c in j["blockedCapabilities"].strings where Capability(rawValue: c) == nil { throw bad("unknown capability '\(c)'") }
-        let known: Set = ["organization", "message", "settings", "blockedCapabilities", "blockedApps", "allowedApps", "allowInstall", "allowUninstall", "allowScripts", "requirePasscode", "removalCode", "url", "erase"]
         // A misspelled rule would otherwise do nothing, while looking as if it were in force.
-        for k in (j.object ?? [:]).keys.sorted() where !known.contains(k) { throw bad("unknown rule '\(k)'" + (Repair.closest(k, Array(known)).map { ". Did you mean '\($0)'?" } ?? "")) }
+        for k in (j.object ?? [:]).keys.sorted() where !rules.contains(k) { throw bad("unknown rule '\(k)'" + (Repair.closest(k, Array(rules)).map { ". Did you mean '\($0)'?" } ?? "")) }
         for k in ["allowInstall", "allowUninstall", "allowScripts", "requirePasscode"] where !j[k].isNull && j[k].bool == nil { throw bad("'\(k)' must be true or false") }
         for k in ["blockedCapabilities", "blockedApps", "allowedApps"] where !j[k].isNull && (j[k].array == nil || j[k].strings.count != j[k].array!.count) { throw bad("'\(k)' must be a list of names in quotes") }
         for k in ["message", "removalCode", "url"] where !j[k].isNull && j[k].string == nil { throw bad("'\(k)' must be text in quotes") }

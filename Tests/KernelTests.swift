@@ -230,6 +230,9 @@ final class SecurityTests: XCTestCase {
         try g.k.mdm.unenroll("99")
         XCTAssertEqual(g.k.settings["home.columns"], 4)
         XCTAssertThrowsError(try g.k.mdm.enroll(#"{"organization":"A","settings":{"home.columns":50}}"#))
+        let fixed = MDM.repair(#"{"organization":"A","home.columns":"5","settings":{"allowInstall":false,"lock.auto":60,},}"#)
+        XCTAssertEqual(try MDM.validate(fixed.text), ["organization": "A", "allowInstall": false, "settings": ["home.columns": 5, "lock.auto": "60"]]); XCTAssertEqual(fixed.changes.count, 5)
+        XCTAssertEqual(MDM.repair(profile).text, profile)
         for bad in [#"{"organization":"A","blockCamera":true}"#, #"{"organization":"A","allowInstall":"no"}"#, #"{"organization":"A","blockedApps":"x"}"#] { XCTAssertThrowsError(try MDM.validate(bad), bad) }
         XCTAssertThrowsError(try MDM.validate(#"{"organization":"A","blockedApp":[]}"#)) { XCTAssertTrue("\($0)".contains("Did you mean 'blockedApps'")) }
     }

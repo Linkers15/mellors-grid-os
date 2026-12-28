@@ -284,7 +284,7 @@ extension AppTests {
         g.h.deviceReplies["clipboard.get"] = { _ in "```json\n{\"organization\": \"Hill School\", \"allowInstall\": false}\n```" }
         i.back(); i.back(); i.tap("Paste AI code")
         XCTAssertTrue(g.k.fs.exists("/Home/Documents/hill-school-profile.json")); XCTAssertTrue(g.h.lastPopup!.message.contains("Prevents installing apps"))
-        g.h.deviceReplies["clipboard.get"] = { _ in "{\"organization\": \"A\", \"settings\": {\"lock.auto\": 60}}" }
+        g.h.deviceReplies["clipboard.get"] = { _ in "{\"organization\": \"A\", \"settings\": {\"lock.auto\": 61}}" }
         g.h.onPopup = nil; i.tap("Paste AI code"); XCTAssertTrue(g.h.lastPopup!.message.contains("one of \"30\""), g.h.lastPopup!.message)
         // Mistakes are repaired on the way in, and crashes can be sent back to the model.
         g.h.deviceReplies["clipboard.get"] = { _ in "const n = null\nui.run(view() { ui.screen('Bad') { ui.button('Go', fn() { popups.alert(n.x) }) } })" }

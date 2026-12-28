@@ -7,3 +7,4 @@ Payload/
 xcuserdata/
 # Packed from SystemApps and Kernel by scripts/image.sh
 /System/
+__pycache__/

@@ -144,8 +144,10 @@ enum SystemAPI {
             try vm.kernel.mdm.enroll(text)
             return .bool(true)
         }
-        b.add("mdm", "check(profile)", .mdmStatus, "Checks a JSON profile without using it. Returns `{ok, error, rules}`, where rules says in words what it would do.") { _, a in
-            do { return Value(["ok": true, "error": .null, "rules": JSON(MDM.summary(try MDM.validate(try a.str(0))))]) } catch let e as MLXError where e.kind == "PolicyError" { return Value(["ok": false, "error": .str(e.message), "rules": []]) }
+        b.add("mdm", "check(profile)", .mdmStatus, "Checks a JSON profile without using it, and fixes small mistakes. Returns `{ok, error, rules, profile, changes}`, where rules says in words what it would do.") { _, a in
+            let r = MDM.repair(try a.str(0))
+            func reply(_ ok: Bool, _ error: JSON, _ rules: [String]) -> Value { Value(["ok": .bool(ok), "error": error, "rules": JSON(rules), "profile": .str(r.text), "changes": JSON(r.changes)]) }
+            do { return reply(true, .null, MDM.summary(try MDM.validate(r.text))) } catch let e as MLXError where e.kind == "PolicyError" { return reply(false, .str(e.message), []) }
         }
         b.add("mdm", "unenroll(code?)", .mdmManage, "Removes management.") { vm, a in try vm.kernel.mdm.unenroll(try a.optStr(0) ?? ""); return null }
         b.add("mdm", "sync()", .mdmManage, "Fetches the newest profile from its address.") { vm, _ in .bool(try vm.kernel.mdm.sync()) }

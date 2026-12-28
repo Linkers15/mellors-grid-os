@@ -35,8 +35,7 @@ enum UIAPI {
                 return .node(NodeObj(name, p, kids))
             }
         }
-        b.add("ui", "run(view)", .ui, "Shows a view as the program's window. The view runs again after every event.") { vm, a in
-            guard vm.proc.screens.isEmpty else { throw MLXError("ui.run was already called. Use ui.push to open another screen", kind: "UIError") }
+        b.add("ui", "run(view)", .ui, "Shows a view as the program's window. The view runs again after every event. Calling it again replaces the first screen.") { vm, a in
             vm.proc.setRoot(try a.fn(0))
             return .null
         }

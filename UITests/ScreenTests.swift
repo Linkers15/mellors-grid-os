@@ -21,7 +21,7 @@ final class ScreenTests: XCTestCase {
         if let v = f.value as? String, !v.isEmpty { f.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 24)) }
         f.typeText(name)
         let get = app.buttons["Get"].firstMatch
-        XCTAssertTrue(get.waitForExistence(timeout: 25), "\(name) not in store"); get.tap()
+        if !get.waitForExistence(timeout: 25) { shot("FAIL " + name); XCTFail("\(name): \(app.staticTexts.allElementsBoundByIndex.map(\.label)) field=\(f.value ?? "")"); return }; get.tap()
         let ok = app.buttons["Install"]; if !ok.waitForExistence(timeout: 25) { shot("FAIL " + name); XCTFail("\(name): \(app.staticTexts.allElementsBoundByIndex.map(\.label)) field=\(f.value ?? "")"); return }; ok.tap()
         let open = app.buttons["Open"].firstMatch; XCTAssertTrue(open.waitForExistence(timeout: 15)); open.tap()
         let go = app.buttons["Open with these choices"]; if go.waitForExistence(timeout: 2.5) { go.tap() }

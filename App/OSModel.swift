@@ -82,6 +82,11 @@ final class OSModel: ObservableObject, GridHost {
     func start() {
         guard !started else { return }
         started = true
+        // Preview branch only: the store comes from the app itself, so GitHub's limits cannot get in the way.
+        HTTP.testTransport = { r in
+            guard let at = r.url.range(of: "/Store/"), let d = try? Data(contentsOf: Bundle.main.bundleURL.appendingPathComponent("System/Store/" + r.url[at.upperBound...])) else { return .init(status: 404, headers: [:], body: Data(), url: r.url) }
+            return .init(status: 200, headers: [:], body: d, url: r.url)
+        }
         DispatchQueue.global(qos: .userInitiated).async { [self] in
             do {
                 let root = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true).appendingPathComponent("GridFS")

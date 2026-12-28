@@ -1,0 +1,17 @@
+{
+  "id": "mellors.habits",
+  "name": "Habits",
+  "version": "1.0.0",
+  "author": "Mellors",
+  "summary": "Build good habits one day at a time.",
+  "category": "Productivity",
+  "description": "Tick off each habit every day, see the last week at a glance and keep your streak alive. Forgot a day? Tap it to fill it in.",
+  "icon": {
+    "symbol": "flame.fill",
+    "colors": [
+      "#FF9F0A",
+      "#E0490B"
+    ]
+  },
+  "permissions": []
+}

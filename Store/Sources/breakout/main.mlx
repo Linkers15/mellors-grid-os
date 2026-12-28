@@ -1,0 +1,100 @@
+use system, files, gfx, ui
+
+let width = 340
+let height = 460
+let paddleWidth = 76
+let colors = ["#FF5C5C", "#FF9F43", "#FFD93D", "#4CD97B", "#4DA8FF", "#A56BFF"]
+var bricks = []
+var ball = {x: 0, y: 0, dx: 0, dy: 0}
+var paddle = width / 2
+var lives = 3
+var score = 0
+var level = 1
+var best = files.exists("best") ? num(files.read("best"), 0) : 0
+var state = "ready"     // ready, aiming, playing or over
+
+fn lay() {
+    bricks = []
+    for row in 0..math.min(6, 2 + level) {
+        for column in 0..8 { bricks.push({x: 6 + column * 41, y: 40 + row * 20, color: colors[row]}) }
+    }
+}
+fn aim() { state = "aiming"; ball = {x: paddle, y: height - 42, dx: 0, dy: 0} }
+fn start() { score = 0; lives = 3; level = 1; lay(); aim() }
+fn launch() {
+    let speed = 230 + level * 25
+    let angle = random.float() * 0.8 - 0.4
+    ball.dx = math.sin(angle) * speed
+    ball.dy = -math.cos(angle) * speed
+    state = "playing"
+}
+fn step(dt) {
+    if state == "aiming" { ball.x = paddle; return }
+    if state != "playing" { return }
+    // Small steps, so a fast ball cannot pass through a brick.
+    for n in 0..4 { advance(dt / 4) }
+}
+fn advance(dt) {
+    if state != "playing" { return }
+    ball.x += ball.dx * dt
+    ball.y += ball.dy * dt
+    if ball.x < 7 { ball.x = 7; ball.dx = math.abs(ball.dx) }
+    if ball.x > width - 7 { ball.x = width - 7; ball.dx = -math.abs(ball.dx) }
+    if ball.y < 7 { ball.y = 7; ball.dy = math.abs(ball.dy) }
+    if ball.dy > 0 && ball.y > height - 36 && ball.y < height - 18 && math.abs(ball.x - paddle) < paddleWidth / 2 + 7 {
+        let speed = math.sqrt(ball.dx ** 2 + ball.dy ** 2)
+        let angle = (ball.x - paddle) / (paddleWidth / 2 + 7) * 1.05
+        ball.dx = math.sin(angle) * speed
+        ball.dy = -math.cos(angle) * speed
+    }
+    if ball.y > height + 10 {
+        lives -= 1
+        system.haptic("error")
+        if lives == 0 {
+            state = "over"
+            if score > best { best = score; files.write("best", best) }
+        } else { aim() }
+        return
+    }
+    let hit = bricks.findIndex(fn(b) => ball.x > b.x - 7 && ball.x < b.x + 45 && ball.y > b.y - 7 && ball.y < b.y + 23)
+    if hit >= 0 {
+        let b = bricks.removeAt(hit)
+        // Hitting a side turns the ball sideways, hitting the top or bottom turns it up or down.
+        if math.min(math.abs(ball.x - b.x), math.abs(ball.x - b.x - 38)) < math.min(math.abs(ball.y - b.y), math.abs(ball.y - b.y - 16)) { ball.dx = ball.x < b.x + 19 ? -math.abs(ball.dx) : math.abs(ball.dx) } else { ball.dy = ball.y < b.y + 8 ? -math.abs(ball.dy) : math.abs(ball.dy) }
+        score += 10 * level
+        system.haptic("light")
+        if bricks.length == 0 { level += 1; system.haptic("success"); lay(); aim() }
+    }
+}
+fn touch(e) {
+    paddle = e.x.clamp(paddleWidth / 2, width - paddleWidth / 2)
+    if e.type == "up" && state == "aiming" { ball.x = paddle; launch() }
+}
+
+lay()
+gfx.loop(60, step)
+system.on("background", fn() { if state == "playing" { aim() } })
+
+ui.run(view() {
+    ui.screen("Breakout", scroll: false) {
+        ui.column(grow: true, gap: 12, padding: 14, align: "center") {
+            ui.row {
+                ui.text("Score ${score}", weight: "bold")
+                ui.spacer()
+                ui.text("Level ${level}", color: "muted")
+                ui.spacer()
+                for i in 0..lives { ui.icon("heart.fill", size: 14, color: "red") }
+            }
+            gfx.canvas(width, height, onTouch: touch, draw: fn(c) {
+                gfx.gradient(0, 0, width, height, "#141B2E", "#26163A")
+                for b in bricks { gfx.rect(b.x, b.y, 38, 16, b.color, radius: 4) }
+                gfx.rect(paddle - paddleWidth / 2, height - 28, paddleWidth, 10, "white", radius: 5)
+                if state != "ready" && state != "over" { gfx.circle(ball.x, ball.y, 7, "#FFE66D") }
+                if state == "aiming" { gfx.text("Slide, then let go to launch", width / 2, height / 2 + 30, "#FFFFFFAA", size: 16, align: "center") }
+                if state == "over" { gfx.text("Game over", width / 2, height / 2, "white", size: 34, weight: "bold", align: "center") }
+            })
+            if state == "ready" || state == "over" { ui.button(state == "ready" ? "Play" : "Play again", start) }
+            ui.text("Best ${best}", size: 14, color: "muted")
+        }
+    }
+})

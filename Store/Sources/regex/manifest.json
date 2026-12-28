@@ -1,0 +1,19 @@
+{
+  "id": "mellors.regex",
+  "name": "Regex Tester",
+  "version": "1.0.0",
+  "author": "Mellors",
+  "summary": "Try patterns and see every match.",
+  "category": "Developer",
+  "description": "Type a pattern and some text to see each match and its groups as you go. Includes ready-made patterns and a short reference.",
+  "icon": {
+    "symbol": "text.magnifyingglass",
+    "colors": [
+      "#9B8CFF",
+      "#4B3BC4"
+    ]
+  },
+  "permissions": [
+    "system.clipboard"
+  ]
+}

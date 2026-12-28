@@ -1,0 +1,63 @@
+use system, files, ui
+
+let pictures = ["star.fill", "heart.fill", "bolt.fill", "leaf.fill", "moon.fill", "flame.fill", "drop.fill", "car.fill", "airplane", "gift.fill", "bell.fill", "camera.fill", "house.fill", "umbrella.fill", "crown.fill"]
+let tints = ["yellow", "red", "orange", "green", "indigo", "orange", "blue", "teal", "blue", "pink", "yellow", "gray", "green", "purple", "yellow"]
+let sizes = {Small: {pairs: 6, columns: 3}, Medium: {pairs: 10, columns: 4}, Large: {pairs: 15, columns: 5}}
+var size = "Small"
+var cards = []          // {picture, open, found}
+var tries = 0
+var waiting = null      // Timer that turns two wrong cards back.
+var best = files.exists("best.json") ? json.parse(files.read("best.json")) : {}
+
+fn start() {
+    system.cancel(waiting)
+    waiting = null
+    tries = 0
+    let chosen = random.shuffle([...0..pictures.length]).slice(0, sizes[size].pairs)
+    cards = random.shuffle(chosen.concat(chosen).map(fn(p) => {picture: p, open: false, found: false}))
+}
+fn hide() {
+    system.cancel(waiting)
+    waiting = null
+    for c in cards { if !c.found { c.open = false } }
+}
+fn tap(card) {
+    if card.open || card.found { return }
+    // Tapping early turns the last two back at once instead of making you wait.
+    if waiting != null { hide() }
+    card.open = true
+    system.haptic("select")
+    let open = cards.filter(fn(c) => c.open && !c.found)
+    if open.length < 2 { return }
+    tries += 1
+    if open[0].picture == open[1].picture {
+        for c in open { c.found = true }
+        system.haptic("success")
+        if done() && tries < (best[size] ?? 9999) { best[size] = tries; files.write("best.json", json.stringify(best)) }
+    } else { waiting = system.after(900, hide) }
+}
+fn done() => cards.every(fn(c) => c.found)
+start()
+
+ui.run(view() {
+    ui.screen("Memory Match", actions: [{symbol: "arrow.clockwise", title: "New game", action: start}]) {
+        ui.picker(size, sizes.keys(), fn(v) { size = v; start() }, style: "segments")
+        ui.row {
+            ui.text("Tries ${tries}", weight: "bold")
+            ui.spacer()
+            ui.text(best[size] == null ? "" : "Best ${best[size]}", color: "muted")
+        }
+        ui.grid(sizes[size].columns, gap: 10) {
+            for i, c in cards {
+                let shown = c.open || c.found
+                ui.stack(key: "${i}", height: size == "Large" ? 72 : 88, width: "fill", radius: 14, bg: shown ? "card" : "accent", opacity: c.found ? 0.5 : 1, onTap: fn() { tap(c) }) {
+                    ui.icon(shown ? pictures[c.picture] : "questionmark", size: 30, color: shown ? tints[c.picture] : "white")
+                }
+            }
+        }
+        if done() {
+            ui.text("All pairs found in ${tries} tries!", size: 20, weight: "bold")
+            ui.button("Play again", start)
+        }
+    }
+})

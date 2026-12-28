@@ -1,0 +1,100 @@
+use system, files, ui
+
+let wins = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]]
+var board = []
+var turn = "X"
+var first = "X"
+var mode = "Easy"
+var thinking = false
+var tally = files.exists("tally.json") ? json.parse(files.read("tally.json")) : {}
+
+fn start() { board = ["", "", "", "", "", "", "", "", ""]; turn = first; thinking = false; reply() }
+fn line(b) => wins.find(fn(w) => b[w[0]] != "" && b[w[0]] == b[w[1]] && b[w[1]] == b[w[2]])
+fn free(b) => [...0..9].filter(fn(i) => b[i] == "")
+fn over() => line(board) != null || free(board).length == 0
+
+// How good a board is for O, looking at every way the game can go.
+fn worth(b, player, depth) {
+    let won = line(b)
+    if won != null { return b[won[0]] == "O" ? 10 - depth : depth - 10 }
+    let options = free(b)
+    if options.length == 0 { return 0 }
+    var best = player == "O" ? -99 : 99
+    for i in options {
+        b[i] = player
+        let w = worth(b, player == "O" ? "X" : "O", depth + 1)
+        b[i] = ""
+        best = player == "O" ? math.max(best, w) : math.min(best, w)
+    }
+    return best
+}
+fn choose() {
+    let options = free(board)
+    if mode == "Easy" && random.float() < 0.6 { return random.pick(options) }
+    // The centre, or else a corner, is best on a nearly empty board. This saves a long search.
+    if options.length >= 8 { return board[4] == "" ? 4 : random.pick([0, 2, 6, 8]) }
+    var best = -999
+    var picks = []
+    for i in options {
+        board[i] = "O"
+        let w = worth(board, "X", 0)
+        board[i] = ""
+        if w > best { best = w; picks = [i] } else if w == best { picks.push(i) }
+    }
+    return random.pick(picks)
+}
+fn reply() {
+    if mode == "Friend" || turn != "O" || over() { return }
+    thinking = true
+    system.after(450, fn() {
+        if !thinking { return }
+        thinking = false
+        place(choose())
+    })
+}
+fn place(i) {
+    board[i] = turn
+    system.haptic("light")
+    if over() {
+        let won = line(board)
+        let who = won == null ? "Draws" : board[won[0]]
+        let key = mode + " " + who
+        tally[key] = (tally[key] ?? 0) + 1
+        files.write("tally.json", json.stringify(tally))
+        first = first == "X" ? "O" : "X"
+        return
+    }
+    turn = turn == "X" ? "O" : "X"
+    reply()
+}
+fn status() {
+    let won = line(board)
+    if won != null {
+        let who = board[won[0]]
+        return mode == "Friend" ? "${who} wins!" : who == "X" ? "You win!" : "The computer wins"
+    }
+    if over() { return "It's a draw" }
+    return mode == "Friend" ? "${turn} to play" : turn == "X" ? "Your turn" : "Thinking…"
+}
+start()
+
+ui.run(view() {
+    let won = line(board)
+    ui.screen("Tic Tac Toe") {
+        ui.picker(mode, ["Friend", "Easy", "Hard"], fn(v) { mode = v; first = "X"; start() }, style: "segments")
+        ui.text(status(), size: 24, weight: "bold", align: "center", width: "fill")
+        ui.grid(3, gap: 10) {
+            for i, mark in board {
+                ui.stack(key: "${i}", height: 104, width: "fill", radius: 18, bg: won != null && i in won ? "accent" : "card", onTap: fn() { if mark == "" && !over() && !thinking { place(i) } }) {
+                    ui.text(mark, size: 54, weight: "bold", align: "center", color: won != null && i in won ? "white" : mark == "X" ? "blue" : "orange")
+                }
+            }
+        }
+        if over() { ui.button("Play again", start) }
+        ui.section("Results") {
+            ui.item(mode == "Friend" ? "X" : "You", value: str(tally[mode + " X"] ?? 0))
+            ui.item(mode == "Friend" ? "O" : "Computer", value: str(tally[mode + " O"] ?? 0))
+            ui.item("Draws", value: str(tally[mode + " Draws"] ?? 0))
+        }
+    }
+})

@@ -1,0 +1,19 @@
+{
+  "id": "mellors.tasks",
+  "name": "Tasks",
+  "version": "1.0.0",
+  "author": "Mellors",
+  "summary": "To-dos with priorities, dates and reminders.",
+  "category": "Productivity",
+  "description": "Keep lists of things to do, set how important they are and when they are due, and get a reminder on the day.",
+  "icon": {
+    "symbol": "checklist",
+    "colors": [
+      "#34C759",
+      "#118C4F"
+    ]
+  },
+  "permissions": [
+    "notifications.post"
+  ]
+}

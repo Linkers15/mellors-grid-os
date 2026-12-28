@@ -1,0 +1,145 @@
+use system, files, gfx, popups, ui
+
+let size = 340
+let gap = 8
+let cell = (size - gap * 5) / 4
+let colors = {"2": "#EEE4DA", "4": "#EDE0C8", "8": "#F2B179", "16": "#F59563", "32": "#F67C5F", "64": "#F65E3B", "128": "#EDCF72", "256": "#EDCC61", "512": "#EDC850", "1024": "#EDC53F", "2048": "#EDC22E"}
+
+var board = []
+var score = 0
+var best = files.exists("best") ? num(files.read("best"), 0) : 0
+var before = null       // The board one move ago.
+var won = false
+var over = false
+var from = null
+
+fn save() { files.write("game.json", json.stringify({board, score, won})) }
+fn empties() {
+    let list = []
+    for i, v in board { if v == 0 { list.push(i) } }
+    return list
+}
+fn add() {
+    let free = empties()
+    if free.length > 0 { board[random.pick(free)] = random.float() < 0.9 ? 2 : 4 }
+}
+fn start() {
+    board = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    score = 0
+    before = null
+    won = false
+    over = false
+    add()
+    add()
+    save()
+}
+
+// The four lines of cells to squeeze, each starting at the side the tiles move to.
+fn lines(way) {
+    let all = []
+    for i in 0..4 {
+        let line = []
+        for j in 0..4 { line.push(way == "left" || way == "right" ? i * 4 + j : j * 4 + i) }
+        all.push(way == "right" || way == "down" ? line.reverse() : line)
+    }
+    return all
+}
+fn squeeze(values) {
+    let tiles = values.filter(fn(v) => v > 0)
+    let out = []
+    var gained = 0
+    var i = 0
+    while i < tiles.length {
+        if i + 1 < tiles.length && tiles[i] == tiles[i + 1] {
+            out.push(tiles[i] * 2)
+            gained += tiles[i] * 2
+            i += 2
+        } else {
+            out.push(tiles[i])
+            i += 1
+        }
+    }
+    while out.length < 4 { out.push(0) }
+    return {out, gained}
+}
+fn stuck() {
+    if empties().length > 0 { return false }
+    for i in 0..16 {
+        if i % 4 < 3 && board[i] == board[i + 1] { return false }
+        if i < 12 && board[i] == board[i + 4] { return false }
+    }
+    return true
+}
+fn move(way) {
+    if over { return }
+    let old = board.copy()
+    let oldScore = score
+    for line in lines(way) {
+        let r = squeeze(line.map(fn(i) => board[i]))
+        for j, i in line { board[i] = r.out[j] }
+        score += r.gained
+    }
+    if board == old { return }
+    before = {board: old, score: oldScore}
+    system.haptic("light")
+    add()
+    if score > best { best = score; files.write("best", best) }
+    if !won && board.max() >= 2048 { won = true; popups.toast("You made 2048! Keep going.") }
+    over = stuck()
+    save()
+}
+fn undo() {
+    if before == null { return }
+    board = before.board
+    score = before.score
+    before = null
+    over = false
+    save()
+}
+fn touch(e) {
+    if e.type == "down" { from = e; return }
+    if from == null { return }
+    let dx = e.x - from.x
+    let dy = e.y - from.y
+    if math.max(math.abs(dx), math.abs(dy)) < 24 { return }
+    from = null
+    move(math.abs(dx) > math.abs(dy) ? (dx > 0 ? "right" : "left") : (dy > 0 ? "down" : "up"))
+}
+
+try {
+    let saved = json.parse(files.read("game.json"))
+    board = saved.board
+    score = saved.score
+    won = saved.won
+    over = stuck()
+} catch { start() }
+
+view Score(label, value) {
+    ui.card(padding: 10) {
+        ui.text(label, size: 12, color: "muted")
+        ui.text(value, size: 22, weight: "bold")
+    }
+}
+
+ui.run(view() {
+    ui.screen("2048", scroll: false, actions: [{symbol: "arrow.uturn.backward", title: "Undo", action: undo}, {symbol: "arrow.clockwise", title: "New game", action: fn() {
+        if over || popups.confirm("Start a new game?", "This game is lost.", ok: "New game") { start() }
+    }}]) {
+        ui.column(grow: true, gap: 16, padding: 16, align: "center") {
+            ui.row(gap: 12) { Score("SCORE", score); Score("BEST", best) }
+            gfx.canvas(size, size, onTouch: touch, draw: fn(c) {
+                gfx.rect(0, 0, size, size, "#BBADA0", radius: 12)
+                for i, v in board {
+                    let x = gap + i % 4 * (cell + gap)
+                    let y = gap + math.floor(i / 4) * (cell + gap)
+                    gfx.rect(x, y, cell, cell, v == 0 ? "#CDC1B4" : colors[str(v)] ?? "#3C3A32", radius: 8)
+                    if v > 0 { gfx.text(str(v), x + cell / 2, y + cell / 2, v < 8 ? "#776E65" : "white", size: v < 100 ? 34 : v < 1000 ? 28 : 22, weight: "bold", align: "center") }
+                }
+            })
+            if over {
+                ui.text("No moves left", size: 22, weight: "bold")
+                ui.button("Play again", start)
+            } else { ui.text("Swipe on the board to move the tiles.", color: "muted") }
+        }
+    }
+})

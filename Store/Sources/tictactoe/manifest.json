@@ -1,0 +1,17 @@
+{
+  "id": "mellors.tictactoe",
+  "name": "Tic Tac Toe",
+  "version": "1.0.0",
+  "author": "Mellors",
+  "summary": "Against a friend, or a computer that never slips.",
+  "category": "Games",
+  "description": "Play a friend on one phone, an easy computer, or a hard one that cannot be beaten. Can you hold it to a draw?",
+  "icon": {
+    "symbol": "number",
+    "colors": [
+      "#64D2FF",
+      "#0A5FB4"
+    ]
+  },
+  "permissions": []
+}

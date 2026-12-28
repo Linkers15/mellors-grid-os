@@ -1,0 +1,20 @@
+{
+  "id": "mellors.apiclient",
+  "name": "API Client",
+  "version": "1.0.0",
+  "author": "Mellors",
+  "summary": "Send web requests and read the answers.",
+  "category": "Developer",
+  "description": "Build GET, POST, PUT, PATCH and DELETE requests with headers and a body. Answers show status, time, headers and tidy JSON. Your requests are kept.",
+  "icon": {
+    "symbol": "network",
+    "colors": [
+      "#FF8A3D",
+      "#D84315"
+    ]
+  },
+  "permissions": [
+    "http.request",
+    "system.clipboard"
+  ]
+}

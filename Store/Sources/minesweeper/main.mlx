@@ -1,0 +1,122 @@
+use system, files, gfx, popups, ui
+
+let levels = {Easy: {columns: 8, rows: 10, mines: 10}, Medium: {columns: 10, rows: 13, mines: 22}, Hard: {columns: 12, rows: 16, mines: 40}}
+let numbers = ["", "#1565FF", "#1E9E3E", "#E53935", "#6A1B9A", "#8D3B00", "#00838F", "#222222", "#777777"]
+var level = "Easy"
+var cells = []          // {mine, open, flag, near}
+var state = "ready"     // ready, playing, won or lost
+var flagging = false
+var began = 0
+var seconds = 0
+var best = files.exists("best.json") ? json.parse(files.read("best.json")) : {}
+
+fn shape() => levels[level]
+fn start() {
+    let s = shape()
+    cells = (0..s.columns * s.rows).map(fn(i) => {mine: false, open: false, flag: false, near: 0})
+    state = "ready"
+    seconds = 0
+    flagging = false
+}
+fn around(i) {
+    let s = shape()
+    let x = i % s.columns
+    let y = math.floor(i / s.columns)
+    let list = []
+    for dy in -1..=1 {
+        for dx in -1..=1 {
+            let nx = x + dx
+            let ny = y + dy
+            if (dx != 0 || dy != 0) && nx >= 0 && ny >= 0 && nx < s.columns && ny < s.rows { list.push(ny * s.columns + nx) }
+        }
+    }
+    return list
+}
+fn lay(safe) {
+    // Mines go anywhere except the first tap and the cells next to it.
+    let keep = around(safe).concat([safe])
+    let spots = random.shuffle((0..cells.length).filter(fn(i) => !(i in keep)))
+    for i in spots.slice(0, shape().mines) { cells[i].mine = true }
+    for i in 0..cells.length { cells[i].near = around(i).filter(fn(n) => cells[n].mine).length }
+}
+fn open(i) {
+    let todo = [i]
+    while todo.length > 0 {
+        let c = todo.pop()
+        let cell = cells[c]
+        if cell.open || cell.flag { continue }
+        cell.open = true
+        if cell.near == 0 && !cell.mine { for n in around(c) { if !cells[n].open { todo.push(n) } } }
+    }
+}
+fn finish(result) {
+    state = result
+    seconds = math.floor((time.now() - began) / 1000)
+    system.haptic(result == "won" ? "success" : "error")
+    if result == "won" {
+        for c in cells { if c.mine { c.flag = true } }
+        if seconds < (best[level] ?? 99999) { best[level] = seconds; files.write("best.json", json.stringify(best)) }
+    }
+}
+fn tap(e) {
+    if e.type != "up" || state == "won" || state == "lost" { return }
+    let s = shape()
+    let side = 340 / s.columns
+    let x = math.floor(e.x / side)
+    let y = math.floor(e.y / side)
+    if x < 0 || y < 0 || x >= s.columns || y >= s.rows { return }
+    let i = y * s.columns + x
+    let cell = cells[i]
+    if flagging {
+        if !cell.open { cell.flag = !cell.flag; system.haptic("select") }
+        return
+    }
+    if cell.flag { return }
+    if state == "ready" { lay(i); began = time.now(); state = "playing" }
+    if cell.open {
+        // Tapping a number whose mines are all flagged opens the rest around it.
+        let near = around(i)
+        if cell.near > 0 && near.filter(fn(n) => cells[n].flag).length == cell.near { for n in near { open(n) } }
+    } else { open(i) }
+    if cells.some(fn(c) => c.mine && c.open) { finish("lost") } else if cells.every(fn(c) => c.mine || c.open) { finish("won") }
+}
+
+start()
+system.every(500, fn() { if state == "playing" { seconds = math.floor((time.now() - began) / 1000) } })
+
+ui.run(view() {
+    let s = shape()
+    let side = 340 / s.columns
+    ui.screen("Minesweeper", scroll: false, actions: [{symbol: "arrow.clockwise", title: "New game", action: start}]) {
+        ui.column(grow: true, gap: 12, padding: 14, align: "center") {
+            ui.picker(level, levels.keys(), fn(v) { level = v; start() }, style: "segments")
+            ui.row {
+                ui.icon("flag.fill", size: 15, color: "red")
+                ui.text(s.mines - cells.filter(fn(c) => c.flag).length, weight: "bold", mono: true)
+                ui.spacer()
+                ui.text(state == "won" ? "Cleared!" : state == "lost" ? "Boom!" : "", weight: "bold", color: state == "won" ? "green" : "red")
+                ui.spacer()
+                ui.icon("clock", size: 15, color: "muted")
+                ui.text(seconds, weight: "bold", mono: true)
+            }
+            gfx.canvas(340, side * s.rows, onTouch: tap, draw: fn(c) {
+                for i, cell in cells {
+                    let x = i % s.columns * side
+                    let y = math.floor(i / s.columns) * side
+                    let mx = x + side / 2
+                    let my = y + side / 2
+                    let shown = cell.open || (state == "lost" && cell.mine)
+                    gfx.rect(x + 1, y + 1, side - 2, side - 2, cell.open && cell.mine ? "#FF6B5E" : shown ? "#D9DCE3" : "#7C8AA5", radius: 5)
+                    if shown && cell.mine { gfx.circle(mx, my, side * 0.24, "#222222") } else if cell.open && cell.near > 0 {
+                        gfx.text(str(cell.near), mx, my, numbers[cell.near], size: side * 0.55, weight: "bold", align: "center")
+                    } else if cell.flag && !cell.open {
+                        gfx.path([[mx - side * 0.15, my - side * 0.28], [mx + side * 0.25, my - side * 0.1], [mx - side * 0.15, my + side * 0.06]], "#FF3B30", closed: true)
+                        gfx.line(mx - side * 0.15, my - side * 0.28, mx - side * 0.15, my + side * 0.3, "white", width: 2)
+                    }
+                }
+            })
+            ui.picker(flagging, [{value: false, label: "Dig"}, {value: true, label: "Flag"}], fn(v) { flagging = v }, style: "segments")
+            ui.text(best[level] == null ? "No best time yet" : "Best time: ${best[level]} s", size: 14, color: "muted")
+        }
+    }
+})

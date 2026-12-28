@@ -1,0 +1,56 @@
+use system, files, ui
+
+// Each unit is how many of the first one it holds. Temperature is worked out separately.
+let kinds = {
+    Length: {Metres: 1, Kilometres: 1000, Centimetres: 0.01, Millimetres: 0.001, Miles: 1609.344, Yards: 0.9144, Feet: 0.3048, Inches: 0.0254},
+    Weight: {Kilograms: 1, Grams: 0.001, Tonnes: 1000, Pounds: 0.45359237, Ounces: 0.028349523125, Stone: 6.35029318},
+    Temperature: {Celsius: 1, Fahrenheit: 1, Kelvin: 1},
+    Volume: {Litres: 1, Millilitres: 0.001, "US gallons": 3.785411784, "US cups": 0.2365882365, "US fluid ounces": 0.0295735295625, Tablespoons: 0.01478676478125, Teaspoons: 0.00492892159375, "UK pints": 0.56826125},
+    Speed: {"Kilometres per hour": 1, "Miles per hour": 1.609344, "Metres per second": 3.6, Knots: 1.852},
+    Area: {"Square metres": 1, "Square kilometres": 1000000, Hectares: 10000, Acres: 4046.8564224, "Square feet": 0.09290304},
+    Data: {Megabytes: 1, Bytes: 0.000001, Kilobytes: 0.001, Gigabytes: 1000, Terabytes: 1000000, Gibibytes: 1073.741824},
+    Time: {Seconds: 1, Minutes: 60, Hours: 3600, Days: 86400, Weeks: 604800, Years: 31557600},
+}
+var kind = "Length"
+var from = "Metres"
+var typed = "1"
+
+fn convert(x, a, c) {
+    if kind != "Temperature" { return x * kinds[kind][a] / kinds[kind][c] }
+    let celsius = match a { "Fahrenheit" => (x - 32) * 5 / 9, "Kelvin" => x - 273.15, _ => x }
+    return match c { "Fahrenheit" => celsius * 9 / 5 + 32, "Kelvin" => celsius + 273.15, _ => celsius }
+}
+fn show(x) {
+    let size = math.abs(x)
+    if x == 0 { return "0" }
+    if size >= 1000000000 || size < 0.0001 {
+        let power = math.floor(math.log10(size))
+        return "${(x / 10 ** power).round(3)} × 10^${power}"
+    }
+    return str(x.round(size >= 100 ? 2 : size >= 1 ? 4 : 6))
+}
+fn save() { files.write("last.json", json.stringify({kind, from})) }
+try { let last = json.parse(files.read("last.json")); if kinds[last.kind]?[last.from] != null { kind = last.kind; from = last.from } } catch { }
+
+ui.run(view() {
+    let x = num(typed.replace(",", "."), null)
+    ui.screen("Unit Converter") {
+        ui.scroll(horizontal: true) {
+            ui.row(gap: 8) { for k in kinds.keys() { ui.button(k, fn() { kind = k; from = kinds[k].keys()[0]; save() }, key: k, small: true, kind: k == kind ? "filled" : "tinted") } }
+        }
+        ui.card {
+            ui.row(gap: 10) {
+                ui.input(typed, fn(v) { typed = v }, keyboard: "number", size: 26, placeholder: "0")
+                if kind == "Temperature" { ui.button("±", fn() { typed = typed.startsWith("-") ? typed.slice(1) : "-" + typed }, small: true, kind: "tinted") }
+            }
+            ui.picker(from, kinds[kind].keys(), fn(v) { from = v; save() })
+        }
+        if x == null { ui.text(typed == "" ? "Type a number to convert it." : "That is not a number.", color: "muted") } else {
+            ui.section(footer: "Tap a unit to convert from it.") {
+                for unit in kinds[kind].keys() {
+                    if unit != from { ui.item(unit, fn() { typed = str(convert(x, from, unit).round(6)); from = unit; save(); system.haptic("select") }, key: unit, value: show(convert(x, from, unit))) }
+                }
+            }
+        }
+    }
+})

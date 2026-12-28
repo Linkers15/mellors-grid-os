@@ -1,0 +1,17 @@
+{
+  "id": "mellors.breakout",
+  "name": "Breakout",
+  "version": "1.0.0",
+  "author": "Mellors",
+  "summary": "Break every brick with one ball.",
+  "category": "Games",
+  "description": "Slide your finger to move the paddle. Where the ball lands on it decides which way it goes. Each level adds rows and speed.",
+  "icon": {
+    "symbol": "rectangle.grid.3x2.fill",
+    "colors": [
+      "#FF6B6B",
+      "#C2185B"
+    ]
+  },
+  "permissions": []
+}

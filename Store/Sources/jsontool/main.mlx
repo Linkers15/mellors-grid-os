@@ -1,0 +1,62 @@
+use system, files, popups, ui
+
+var text = files.exists("last.json") ? files.read("last.json") : "{\n  \"hello\": \"world\",\n  \"numbers\": [1, 2, 3]\n}"
+var value = null
+var problem = null
+var saving = null
+
+fn check() {
+    try { value = json.parse(text); problem = null } catch e { problem = e.message }
+    system.cancel(saving)
+    saving = system.after(500, fn() { files.write("last.json", text) })
+}
+fn set(t) { text = t; check() }
+fn copy(t) { try { system.copy(t); popups.toast("Copied") } catch e { popups.alert("Cannot copy", e.message) } }
+fn paste() { try { let t = system.paste(); if t { set(t) } else { popups.toast("The clipboard is empty") } } catch e { popups.alert("Cannot paste", e.message) } }
+
+fn many(v) => v is "list" || v is "map"
+fn kind(v) => match typeof(v) { "list" => "List, ${len(v)} item${len(v) == 1 ? "" : "s"}", "map" => "Object, ${len(v)} key${len(v) == 1 ? "" : "s"}", "bool" => "True or false", "null" => "Null", "string" => "Text, ${len(v)} characters", _ => "Number" }
+fn short(v) => many(v) ? kind(v) : v is "string" ? v.slice(0, 80) : str(v)
+
+fn browse(title, v, path) {
+    var query = ""
+    ui.push(view() {
+        ui.screen(title, search: query, onSearch: fn(q) { query = q }, actions: [{symbol: "doc.on.doc", title: "Copy", action: fn() { copy(json.stringify(v, true)) }}]) {
+            ui.text(path, mono: true, size: 13, color: "muted", select: true)
+            if !many(v) {
+                ui.card { ui.text(v is "string" ? v : str(v), mono: true, select: true) }
+                ui.text(kind(v), color: "muted", size: 14)
+                return
+            }
+            let names = v is "map" ? v.keys() : [...0..v.length].map(fn(i) => str(i))
+            let hits = names.filter(fn(k) => (k + " " + short(v is "map" ? v[k] : v[num(k)])).lower().contains(query.lower()))
+            if hits.length == 0 { ui.empty("tray", query ? "Nothing found" : "Empty") }
+            ui.section(footer: hits.length > 200 ? "Showing the first 200 of ${hits.length}" : null) {
+                for k in hits.slice(0, 200) {
+                    let child = v is "map" ? v[k] : v[num(k)]
+                    let where = v is "map" ? "${path}.${k}" : "${path}[${k}]"
+                    ui.item(k, fn() { browse(k, child, where) }, key: k, subtitle: short(child), chevron: true, menu: [
+                        {title: "Copy value", symbol: "doc.on.doc", action: fn() { copy(child is "string" ? child : json.stringify(child, true)) }},
+                        {title: "Copy path", symbol: "link", action: fn() { copy(where) }},
+                    ])
+                }
+            }
+        }
+    })
+}
+check()
+
+ui.run(view() {
+    ui.screen("JSON Tool", scroll: false, actions: [{symbol: "doc.on.clipboard", title: "Paste", action: paste}, {symbol: "doc.on.doc", title: "Copy", action: fn() { copy(text) }}]) {
+        ui.code(text, set, grow: true, plain: true)
+        ui.row(padding: 10, gap: 8, bg: "card") {
+            ui.icon(problem == null ? "checkmark.circle.fill" : "exclamationmark.triangle.fill", color: problem == null ? "green" : "red", size: 15)
+            ui.text(problem ?? "Valid. ${kind(value)}", size: 13, width: "fill", lines: 2)
+        }
+        ui.row(padding: 10, gap: 8) {
+            ui.button("Format", fn() { set(json.stringify(value, true)) }, small: true, kind: "tinted", disabled: problem != null, width: "fill")
+            ui.button("Shrink", fn() { set(json.stringify(value)) }, small: true, kind: "tinted", disabled: problem != null, width: "fill")
+            ui.button("Browse", fn() { browse("JSON", value, "$") }, small: true, disabled: problem != null, width: "fill")
+        }
+    }
+})

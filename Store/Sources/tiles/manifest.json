@@ -1,0 +1,17 @@
+{
+  "id": "mellors.tiles",
+  "name": "2048",
+  "version": "1.0.0",
+  "author": "Mellors",
+  "summary": "Slide tiles, join pairs, reach 2048.",
+  "category": "Games",
+  "description": "Swipe to slide every tile. Two of the same number join into one. Your game is kept when you leave, and you can take back one move.",
+  "icon": {
+    "symbol": "square.grid.2x2.fill",
+    "colors": [
+      "#EDC22E",
+      "#F2814B"
+    ]
+  },
+  "permissions": []
+}

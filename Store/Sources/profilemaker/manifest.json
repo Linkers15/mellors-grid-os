@@ -1,0 +1,21 @@
+{
+  "id": "mellors.profilemaker",
+  "name": "Profile Maker",
+  "version": "1.0.0",
+  "author": "Mellors",
+  "summary": "Build a management profile by tapping.",
+  "category": "Management",
+  "description": "Make a Grid OS device management profile without typing: start from a ready-made one, choose what to block, lock any setting, and set a removal code. See in plain words what it will do, then save it as a JSON file for Settings, send it to iOS or copy it.",
+  "icon": {
+    "symbol": "building.2.fill",
+    "colors": [
+      "#7A8CFF",
+      "#2F3FA8"
+    ]
+  },
+  "permissions": [
+    "fs.write",
+    "fs.read",
+    "system.clipboard"
+  ]
+}

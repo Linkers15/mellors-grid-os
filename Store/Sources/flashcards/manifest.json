@@ -1,0 +1,17 @@
+{
+  "id": "mellors.flashcards",
+  "name": "Flashcards",
+  "version": "1.0.0",
+  "author": "Mellors",
+  "summary": "Learn anything, a card at a time.",
+  "category": "Education",
+  "description": "Make decks or start with the ones included. Cards you miss come back sooner, and cards you know well come back later.",
+  "icon": {
+    "symbol": "rectangle.stack.fill",
+    "colors": [
+      "#BF5AF2",
+      "#5E2BB8"
+    ]
+  },
+  "permissions": []
+}

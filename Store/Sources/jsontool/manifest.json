@@ -1,0 +1,19 @@
+{
+  "id": "mellors.jsontool",
+  "name": "JSON Tool",
+  "version": "1.0.0",
+  "author": "Mellors",
+  "summary": "Check, tidy and explore JSON.",
+  "category": "Developer",
+  "description": "Paste or type JSON to check it. Format it, shrink it, or browse it level by level and copy any value or its path.",
+  "icon": {
+    "symbol": "curlybraces.square.fill",
+    "colors": [
+      "#34C8A3",
+      "#0B7A63"
+    ]
+  },
+  "permissions": [
+    "system.clipboard"
+  ]
+}

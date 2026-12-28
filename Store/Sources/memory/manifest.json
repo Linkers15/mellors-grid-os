@@ -1,0 +1,17 @@
+{
+  "id": "mellors.memory",
+  "name": "Memory Match",
+  "version": "1.0.0",
+  "author": "Mellors",
+  "summary": "Find the pairs in as few tries as you can.",
+  "category": "Games",
+  "description": "Turn over two cards at a time and remember what you saw. Three sizes, with your best result for each.",
+  "icon": {
+    "symbol": "brain.head.profile",
+    "colors": [
+      "#FF8FD8",
+      "#8E44EC"
+    ]
+  },
+  "permissions": []
+}

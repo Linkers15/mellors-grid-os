@@ -1,0 +1,98 @@
+use system, files, home, popups, ui
+
+let kinds = {Food: ["fork.knife", "orange"], Groceries: ["cart.fill", "green"], Transport: ["car.fill", "blue"], Home: ["house.fill", "indigo"], Fun: ["gamecontroller.fill", "purple"], Clothes: ["tshirt.fill", "pink"], Health: ["cross.case.fill", "red"], Other: ["ellipsis.circle.fill", "gray"]}
+let coins = ["$", "€", "£", "¥", "₹", "kr"]
+var data = files.exists("data.json") ? json.parse(files.read("data.json")) : {list: [], budget: 0, coin: "$"}
+var typed = ""
+var back = 0            // Months before this one.
+
+fn save() {
+    files.write("data.json", json.stringify(data))
+    try { home.widget("Spent this month", money(total(within(0))), "creditcard.fill") } catch { }
+}
+fn money(x) => data.coin + x.fixed(2)
+fn month(b) { let t = time.parts(time.now()); return time.make(t.year, t.month - b, 1) }
+fn within(b) => data.list.filter(fn(e) => e.time >= month(b) && e.time < month(b - 1))
+fn total(l) => l.map(fn(e) => e.amount).sum()
+fn press(k) {
+    system.haptic("select")
+    if k == "⌫" { typed = typed.slice(0, math.max(0, typed.length - 1)); return }
+    if k == "." && typed.contains(".") { return }
+    if typed.contains(".") && typed.length - typed.indexOf(".") > 2 { return }
+    if typed.length < 9 { typed = k == "." && typed == "" ? "0." : typed + k }
+}
+fn add(kind) {
+    let amount = num(typed, 0)
+    if amount <= 0 { popups.toast("Type an amount first"); return }
+    data.list.unshift({id: random.id(), amount, kind, time: time.now(), note: ""})
+    typed = ""
+    system.haptic("success")
+    save()
+    ui.pop()
+}
+view Add() {
+    ui.screen("New expense") {
+        ui.text(data.coin + (typed || "0"), size: 56, weight: "light", align: "center", width: "fill", lines: 1)
+        ui.grid(3, gap: 8) {
+            for k in ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "⌫"] { ui.stack(key: k, height: 54, width: "fill", radius: 14, bg: "card", onTap: fn() { press(k) }) { ui.text(k, size: 24) } }
+        }
+        ui.text("Tap what it was for", color: "muted", size: 14)
+        ui.grid(4, gap: 10) {
+            for name, k in kinds {
+                ui.column(key: name, gap: 5, align: "center", width: "fill", onTap: fn() { add(name) }) {
+                    ui.stack(width: 54, height: 54, radius: 27, bg: k[1]) { ui.icon(k[0], size: 22, color: "white") }
+                    ui.text(name, size: 12, lines: 1)
+                }
+            }
+        }
+    }
+}
+fn entry(e) {
+    match popups.choose("${money(e.amount)}, ${e.kind}", ["Add a note", "Delete"]) {
+        0 => { let n = popups.prompt("Note", value: e.note); if n != null { e.note = n.trim(); save() } }
+        1 => { data.list.remove(e); save() }
+    }
+}
+fn options() {
+    match popups.choose("Options", ["Set monthly budget", "Change currency"]) {
+        0 => { let b = popups.prompt("Budget for a month", "0 for none.", data.budget > 0 ? str(data.budget) : ""); if b != null { data.budget = math.max(0, num(b.replace(",", "."), 0)); save() } }
+        1 => { let i = popups.choose("Currency", coins); if i != null { data.coin = coins[i]; save() } }
+    }
+}
+
+ui.run(view() {
+    let list = within(back)
+    let spent = total(list)
+    ui.screen("Expenses", large: true, actions: [{symbol: "ellipsis.circle", title: "Options", action: options}]) {
+        ui.row {
+            ui.button("", fn() { back += 1 }, symbol: "chevron.left", kind: "plain")
+            ui.spacer()
+            ui.text(time.format(month(back) + 86400000, "MMMM yyyy"), weight: "semibold")
+            ui.spacer()
+            ui.button("", fn() { back -= 1 }, symbol: "chevron.right", kind: "plain", disabled: back == 0)
+        }
+        ui.card {
+            ui.text(money(spent), size: 40, weight: "bold")
+            if data.budget > 0 {
+                let left = data.budget - spent
+                ui.progress(spent / data.budget)
+                ui.text(left >= 0 ? "${money(left)} left of ${money(data.budget)}" : "${money(-left)} over budget", size: 14, color: left >= 0 ? "muted" : "red")
+            }
+        }
+        ui.button("Add expense", fn() { typed = ""; ui.push(Add) }, symbol: "plus", width: "fill")
+        if list.length == 0 { ui.empty("creditcard", "Nothing spent") } else {
+            ui.section("By category") {
+                for name in kinds.keys().sort(fn(k) => -total(list.filter(fn(e) => e.kind == k))) {
+                    let sum = total(list.filter(fn(e) => e.kind == name))
+                    if sum > 0 {
+                        ui.column(key: name, padding: 12, gap: 6) {
+                            ui.row(gap: 8) { ui.icon(kinds[name][0], size: 15, color: kinds[name][1]); ui.text(name); ui.spacer(); ui.text(money(sum), weight: "semibold") }
+                            ui.progress(sum / spent)
+                        }
+                    }
+                }
+            }
+            ui.section("Expenses") { for e in list.slice(0, 100) { ui.item(e.note || e.kind, fn() { entry(e) }, key: e.id, symbol: kinds[e.kind][0], color: kinds[e.kind][1], subtitle: time.format(e.time, "EEE d MMM"), value: money(e.amount)) } }
+        }
+    }
+})

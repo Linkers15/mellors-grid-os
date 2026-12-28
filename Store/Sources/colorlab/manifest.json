@@ -1,0 +1,19 @@
+{
+  "id": "mellors.colorlab",
+  "name": "Color Lab",
+  "version": "1.0.0",
+  "author": "Mellors",
+  "summary": "Mix colors, build palettes, copy the code.",
+  "category": "Developer",
+  "description": "Mix with sliders, see shades and colors that go together, and check that text is readable on top. Save colors and copy them for your Mellorix apps.",
+  "icon": {
+    "symbol": "paintpalette.fill",
+    "colors": [
+      "#FF9A5A",
+      "#D63AF9"
+    ]
+  },
+  "permissions": [
+    "system.clipboard"
+  ]
+}

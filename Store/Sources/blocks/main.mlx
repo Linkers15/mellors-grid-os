@@ -1,0 +1,148 @@
+use system, files, gfx, ui
+
+let columns = 10
+let rows = 18
+let side = 22
+let shapes = [
+    {color: "#4DD0E1", cells: [[0, 1], [1, 1], [2, 1], [3, 1]], box: 4},
+    {color: "#FFD54F", cells: [[0, 0], [1, 0], [0, 1], [1, 1]], box: 2},
+    {color: "#BA68C8", cells: [[1, 0], [0, 1], [1, 1], [2, 1]], box: 3},
+    {color: "#81C784", cells: [[1, 0], [2, 0], [0, 1], [1, 1]], box: 3},
+    {color: "#E57373", cells: [[0, 0], [1, 0], [1, 1], [2, 1]], box: 3},
+    {color: "#64B5F6", cells: [[0, 0], [0, 1], [1, 1], [2, 1]], box: 3},
+    {color: "#FFB74D", cells: [[2, 0], [0, 1], [1, 1], [2, 1]], box: 3},
+]
+var wall = []           // One list per row; null where empty.
+var piece = null
+var next = null
+var bag = []
+var score = 0
+var cleared = 0
+var best = files.exists("best") ? num(files.read("best"), 0) : 0
+var state = "ready"
+var clock = 0
+
+fn emptyRow() => (0..columns).map(fn(i) => null)
+fn draw1() {
+    // Shapes come from a shuffled bag of all seven, so none stays away for long.
+    if bag.length == 0 { bag = random.shuffle(shapes.copy()) }
+    let s = bag.pop()
+    return {color: s.color, box: s.box, cells: s.cells, x: math.floor((columns - s.box) / 2), y: 0}
+}
+fn fits(cells, x, y) => cells.every(fn(c) => c[0] + x >= 0 && c[0] + x < columns && c[1] + y < rows && (c[1] + y < 0 || wall[c[1] + y][c[0] + x] == null))
+fn start() {
+    wall = (0..rows).map(fn(i) => emptyRow())
+    bag = []
+    score = 0
+    cleared = 0
+    clock = 0
+    piece = draw1()
+    next = draw1()
+    state = "playing"
+}
+fn level() => math.floor(cleared / 10) + 1
+fn settle() {
+    for c in piece.cells { if c[1] + piece.y >= 0 { wall[c[1] + piece.y][c[0] + piece.x] = piece.color } }
+    let left = wall.filter(fn(r) => r.some(fn(c) => c == null))
+    let count = rows - left.length
+    if count > 0 {
+        score += [0, 100, 300, 500, 800][count] * level()
+        cleared += count
+        wall = (0..count).map(fn(i) => emptyRow()).concat(left)
+        system.haptic(count == 4 ? "success" : "medium")
+    }
+    piece = next
+    next = draw1()
+    if !fits(piece.cells, piece.x, piece.y) {
+        state = "over"
+        system.haptic("error")
+        if score > best { best = score; files.write("best", best) }
+    }
+}
+fn shift(by) { if state == "playing" && fits(piece.cells, piece.x + by, piece.y) { piece.x += by; system.haptic("select") } }
+fn turn() {
+    if state != "playing" { return }
+    let turned = piece.cells.map(fn(c) => [piece.box - 1 - c[1], c[0]])
+    // Next to a wall, step aside to make the turn possible.
+    for by in [0, -1, 1, -2, 2] {
+        if fits(turned, piece.x + by, piece.y) { piece.cells = turned; piece.x += by; system.haptic("select"); return }
+    }
+}
+fn down() {
+    if state != "playing" { return }
+    clock = 0
+    if fits(piece.cells, piece.x, piece.y + 1) { piece.y += 1 } else { settle() }
+}
+fn landing() {
+    var y = piece.y
+    while fits(piece.cells, piece.x, y + 1) { y += 1 }
+    return y
+}
+fn drop() {
+    if state != "playing" { return }
+    let y = landing()
+    score += (y - piece.y) * 2
+    piece.y = y
+    settle()
+}
+
+start()
+state = "ready"
+gfx.loop(30, fn(dt) {
+    if state != "playing" { return }
+    clock += dt
+    if clock > math.max(0.08, 0.8 - (level() - 1) * 0.07) { down() }
+})
+system.on("background", fn() { if state == "playing" { state = "paused" } })
+
+fn block(x, y, color) {
+    gfx.rect(x * side + 1, y * side + 1, side - 2, side - 2, color, radius: 4)
+    gfx.rect(x * side + 3, y * side + 3, side - 6, 4, "#FFFFFF44", radius: 2)
+}
+view Control(symbol, action) {
+    ui.stack(height: 54, width: "fill", bg: "card", radius: 14, onTap: action) { ui.icon(symbol, size: 22) }
+}
+
+ui.run(view() {
+    ui.screen("Blocks", scroll: false, actions: [{symbol: state == "playing" ? "pause.fill" : "play.fill", title: "Pause", action: fn() {
+        if state == "playing" { state = "paused" } else if state == "paused" { state = "playing" } else { start() }
+    }}]) {
+        ui.column(grow: true, gap: 10, padding: 12, align: "center") {
+            ui.row(gap: 18) {
+                gfx.canvas(columns * side, rows * side, draw: fn(c) {
+                    gfx.rect(0, 0, c.width, c.height, "#12141C", radius: 8)
+                    for y, row in wall { for x, color in row { if color != null { block(x, y, color) } } }
+                    if state != "ready" {
+                        let ghost = landing()
+                        if state == "playing" { for p in piece.cells { gfx.rect((p[0] + piece.x) * side + 2, (p[1] + ghost) * side + 2, side - 4, side - 4, piece.color, stroke: 1.5, radius: 4) } }
+                        for p in piece.cells { block(p[0] + piece.x, p[1] + piece.y, piece.color) }
+                    }
+                    if state == "over" || state == "paused" { gfx.rect(0, c.height / 2 - 28, c.width, 56, "#000000BB"); gfx.text(state == "over" ? "Game over" : "Paused", c.width / 2, c.height / 2, "white", size: 26, weight: "bold", align: "center") }
+                })
+                ui.column(gap: 8, width: 84) {
+                    ui.text("Next", size: 13, color: "muted")
+                    gfx.canvas(84, 50, draw: fn(c) { for p in next.cells { gfx.rect(p[0] * 20 + 1, p[1] * 20 + 5, 18, 18, next.color, radius: 4) } })
+                    ui.text("Score", size: 13, color: "muted")
+                    ui.text(score, size: 20, weight: "bold")
+                    ui.text("Level", size: 13, color: "muted")
+                    ui.text(level(), size: 20, weight: "bold")
+                    ui.text("Best", size: 13, color: "muted")
+                    ui.text(best, size: 20, weight: "bold")
+                }
+            }
+            if state == "playing" {
+                ui.row(gap: 8) {
+                    Control("arrow.left", fn() { shift(-1) })
+                    Control("arrow.clockwise", turn)
+                    Control("arrow.right", fn() { shift(1) })
+                }
+                ui.row(gap: 8) {
+                    Control("arrow.down", down)
+                    Control("arrow.down.to.line", drop)
+                }
+            } else {
+                ui.button({ready: "Play", paused: "Resume", over: "Play again"}[state], fn() { if state == "paused" { state = "playing" } else { start() } })
+            }
+        }
+    }
+})

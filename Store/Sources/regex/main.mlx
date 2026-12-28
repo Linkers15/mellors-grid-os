@@ -1,0 +1,41 @@
+use system, files, popups, ui
+
+let ready = {
+    "Email address": "[\\w.+-]+@[\\w-]+\\.[\\w.]+", "Web address": "https?://[^\\s]+", "Phone number": "\\+?\\d[\\d ()-]{7,}\\d", "Whole number": "-?\\b\\d+\\b", "Date like 2026-12-28": "(\\d{4})-(\\d{2})-(\\d{2})",
+    "Time like 14:30": "([01]?\\d|2[0-3]):([0-5]\\d)", "Color like #FF8800": "#[0-9A-Fa-f]{6}\\b", "Repeated word": "\\b(\\w+)\\s+\\1\\b", "Blank line": "(?m)^\\s*$",
+}
+let help = [[".", "Any character"], ["\\d  \\w  \\s", "A digit, a letter or digit, a space"], ["\\D  \\W  \\S", "Anything but those"], ["[abc]  [a-z]", "One of these"], ["[^abc]", "None of these"], ["a*  a+  a?", "Any number, at least one, or none or one"],
+    ["a{3}  a{2,5}", "Exactly 3, or 2 to 5"], ["a+?", "As few as possible"], ["(…)", "A group"], ["(?:…)", "A group that is not listed"], ["a|b", "Either"], ["^  $", "Start and end"], ["\\b", "Edge of a word"], ["(?i)", "Ignore capitals, at the start"], ["(?=…)  (?!…)", "Followed by, or not"]]
+var pattern = files.exists("pattern") ? files.read("pattern") : ready["Date like 2026-12-28"]
+var text = files.exists("text") ? files.read("text") : "Started 2026-12-28, due 2027-01-15.\nWrite to ann@example.com at 14:30."
+var ignoreCase = false
+
+fn find() {
+    if !pattern { return {list: [], problem: null} }
+    try { return {list: text.matches((ignoreCase ? "(?i)" : "") + pattern), problem: null} } catch { return {list: [], problem: "This pattern is not complete or has a mistake"} }
+}
+fn save() { files.write("pattern", pattern); files.write("text", text) }
+system.on("background", save)
+fn copy(t) { try { system.copy(t); popups.toast("Copied") } catch e { popups.alert("Cannot copy", e.message) } }
+
+view Reference() {
+    ui.screen("Reference") { ui.section { for h in help { ui.item(h[1], key: h[0]) { ui.text(h[0], mono: true, color: "accent") } } } }
+}
+ui.run(view() {
+    let r = find()
+    ui.screen("Regex Tester", actions: [{symbol: "list.star", title: "Ready-made", action: fn() {
+        let i = popups.choose("Use a pattern", ready.keys())
+        if i != null { pattern = ready.values()[i]; save() }
+    }}, {symbol: "questionmark.circle", title: "Reference", action: fn() { ui.push(Reference) }}]) {
+        ui.input(pattern, fn(v) { pattern = v }, placeholder: "Pattern", keyboard: "code", mono: true, onSubmit: save)
+        if r.problem != null { ui.text(r.problem, color: "red", size: 14) }
+        ui.item("Ignore capitals") { ui.toggle(ignoreCase, fn(v) { ignoreCase = v }) }
+        ui.section("Text") { ui.code(text, fn(v) { text = v }, plain: true, height: 170) }
+        ui.section("${r.list.length} match${r.list.length == 1 ? "" : "es"}", footer: r.list.length > 0 ? "Tap one to copy it." : null) {
+            for i, m in r.list.slice(0, 200) {
+                ui.item(m[0] == "" ? "(empty)" : m[0], fn() { copy(m[0]) }, key: "${i}", value: "${i + 1}", subtitle: m.length > 1 ? [...1..m.length].map(fn(g) => "${g}: ${m[g] ?? "–"}").join("   ") : null)
+            }
+        }
+        ui.button("Copy as Mellorix", fn() { copy("text.matches(${json.stringify((ignoreCase ? "(?i)" : "") + pattern)})") }, kind: "tinted", symbol: "curlybraces")
+    }
+})

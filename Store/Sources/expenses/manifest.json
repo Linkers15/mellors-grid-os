@@ -1,0 +1,17 @@
+{
+  "id": "mellors.expenses",
+  "name": "Expenses",
+  "version": "1.0.0",
+  "author": "Mellors",
+  "summary": "See where your money goes.",
+  "category": "Productivity",
+  "description": "Type an amount, tap a category, done. Shows this month against your budget and what you spend most on.",
+  "icon": {
+    "symbol": "creditcard.fill",
+    "colors": [
+      "#5BD6A2",
+      "#0E7C5B"
+    ]
+  },
+  "permissions": []
+}

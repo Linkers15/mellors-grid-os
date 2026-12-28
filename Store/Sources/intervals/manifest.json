@@ -1,0 +1,17 @@
+{
+  "id": "mellors.intervals",
+  "name": "Interval Timer",
+  "version": "1.0.0",
+  "author": "Mellors",
+  "summary": "Work, rest, repeat.",
+  "category": "Utilities",
+  "description": "For workouts and focus. Pick a plan or set your own work, rest and rounds. It taps and speaks at each change.",
+  "icon": {
+    "symbol": "stopwatch.fill",
+    "colors": [
+      "#FF6482",
+      "#B3123F"
+    ]
+  },
+  "permissions": []
+}

@@ -1,0 +1,70 @@
+use system, popups, ui
+
+let modes = ["Base64", "Web address", "SHA-256", "Hex", "Binary"]
+var mode = "Base64"
+var back = false
+var text = "Hello, Grid OS!"
+
+fn digits(n, base, width) {
+    var out = ""
+    var x = n
+    while x > 0 || out == "" { out = "0123456789abcdef"[x % base] + out; x = math.floor(x / base) }
+    return out.padStart(width, "0")
+}
+// The bytes of the text, read back from its web address form, which writes each unsafe byte as %XX.
+fn bytes(t) {
+    let list = []
+    let u = codec.url(t)
+    var i = 0
+    while i < u.length {
+        if u[i] == "%" { list.push(unhex(u.slice(i + 1, i + 3))); i += 3 } else { list.push(u[i].code()); i += 1 }
+    }
+    return list
+}
+fn unhex(h) => h.lower().chars().reduce(fn(sum, c) => sum * 16 + "0123456789abcdef".indexOf(c), 0)
+fn fromBytes(list) => codec.unurl(list.map(fn(b) => "%" + digits(b, 16, 2)).join(""))
+fn result() {
+    if !text { return "" }
+    if !back {
+        return match mode {
+            "Base64" => codec.base64(text)
+            "Web address" => codec.url(text)
+            "SHA-256" => codec.sha256(text)
+            "Hex" => bytes(text).map(fn(b) => digits(b, 16, 2)).join(" ")
+            _ => bytes(text).map(fn(b) => digits(b, 2, 8)).join(" ")
+        }
+    }
+    let clean = text.split(" ").join("").lines().join("")
+    return match mode {
+        "Base64" => codec.unbase64(clean)
+        "Web address" => codec.unurl(text)
+        "Hex" => clean.test("^([0-9a-fA-F]{2})+$") ? fromBytes(clean.lower().matches("..").map(fn(m) => unhex(m[0]))) : null
+        _ => clean.test("^([01]{8})+$") ? fromBytes(clean.matches(".{8}").map(fn(m) => m[0].chars().reduce(fn(s, c) => s * 2 + num(c), 0))) : null
+    }
+}
+fn copy(t) { try { system.copy(t); popups.toast("Copied") } catch e { popups.alert("Cannot copy", e.message) } }
+fn paste() { try { text = system.paste() ?? text } catch e { popups.alert("Cannot paste", e.message) } }
+
+ui.run(view() {
+    let out = result()
+    ui.screen("Encoder", actions: [{symbol: "doc.on.clipboard", title: "Paste", action: paste}]) {
+        ui.item("Kind") { ui.picker(mode, modes, fn(v) { mode = v; if v == "SHA-256" { back = false } }) }
+        if mode != "SHA-256" { ui.picker(back, [{value: false, label: "Encode"}, {value: true, label: "Decode"}], fn(v) { back = v }, style: "segments") }
+        ui.section("Text") { ui.editor(text, fn(v) { text = v }, height: 130, placeholder: "Type or paste") }
+        if out == null { ui.text("This is not valid ${mode} text.", color: "red") } else if text {
+            ui.section("Result") {
+                ui.column(padding: 14) { ui.text(out, mono: true, size: 14, select: true) }
+            }
+            ui.row(gap: 8) {
+                ui.button("Copy", fn() { copy(out) }, symbol: "doc.on.doc")
+                if mode != "SHA-256" { ui.button("Swap", fn() { text = out; back = !back }, symbol: "arrow.up.arrow.down", kind: "tinted") }
+            }
+        }
+        ui.section("About this text") {
+            ui.item("Characters", value: str(text.length))
+            ui.item("Bytes", value: str(bytes(text).length))
+            ui.item("Words", value: str(text.matches("\\S+").length))
+            ui.item("Lines", value: str(text.lines().length))
+        }
+    }
+})

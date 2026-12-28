@@ -1,0 +1,17 @@
+{
+  "id": "mellors.minesweeper",
+  "name": "Minesweeper",
+  "version": "1.0.0",
+  "author": "Mellors",
+  "summary": "Clear the field without setting off a mine.",
+  "category": "Games",
+  "description": "Tap to dig, or switch to flags to mark mines. The first tap is always safe. Three sizes, with your best time for each.",
+  "icon": {
+    "symbol": "flag.fill",
+    "colors": [
+      "#5E8BFF",
+      "#23439B"
+    ]
+  },
+  "permissions": []
+}

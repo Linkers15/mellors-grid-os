@@ -1,0 +1,243 @@
+// Builds a management profile from taps alone. The settings come from Grid OS, so every one it has can be locked.
+use system, settings, files, fs, mdm, popups, ui
+
+let schema = settings.schema()
+let builtIn = {"Browser": "grid.browser", "Camera": "grid.camera", "Photos": "grid.photos", "Files": "grid.files", "GridStore": "grid.store", "Clock": "grid.clock", "Notes": "grid.notes", "Terminal": "grid.terminal", "Mellorix IDE": "grid.ide"}
+let store = {"2048": "mellors.tiles", "API Client": "mellors.apiclient", "Blocks": "mellors.blocks", "Breakout": "mellors.breakout", "Calculator": "mellors.calculator", "Color Lab": "mellors.colorlab", "Encoder": "mellors.encoder", "Expenses": "mellors.expenses", "Flashcards": "mellors.flashcards", "Habits": "mellors.habits",
+    "Interval Timer": "mellors.intervals", "JSON Tool": "mellors.jsontool", "Memory Match": "mellors.memory", "Messenger": "mellors.messenger", "Minesweeper": "mellors.minesweeper", "Paint": "mellors.paint", "Password Maker": "mellors.passwords", "Profile Maker": "mellors.profilemaker", "Recorder": "mellors.recorder", "Regex Tester": "mellors.regex",
+    "Snake": "mellors.snake", "Tasks": "mellors.tasks", "Tic Tac Toe": "mellors.tictactoe", "Unit Converter": "mellors.converter", "Weather": "mellors.weather"}
+let games = ["mellors.tiles", "mellors.blocks", "mellors.breakout", "mellors.memory", "mellors.minesweeper", "mellors.snake", "mellors.tictactoe"]
+let sites = {
+    "Social media": ["facebook.com", "instagram.com", "snapchat.com", "tiktok.com", "x.com", "twitter.com", "reddit.com", "discord.com", "threads.net", "pinterest.com"],
+    "Video": ["youtube.com", "youtu.be", "netflix.com", "twitch.tv", "disneyplus.com", "hulu.com", "primevideo.com"],
+    "Games": ["roblox.com", "miniclip.com", "poki.com", "crazygames.com", "coolmathgames.com", "steampowered.com", "epicgames.com"],
+    "Shopping": ["amazon.com", "ebay.com", "aliexpress.com", "temu.com", "shein.com", "etsy.com"],
+    "AI chat": ["chatgpt.com", "claude.ai", "gemini.google.com", "character.ai", "perplexity.ai"],
+}
+let names = ["My Family", "My School", "My Company", "My Class", "My Club", "My Library"]
+let messages = ["This device is managed.", "Ask a parent if you need help.", "Ask your teacher if you need help.", "Contact the IT desk for help.", "Please return this device to the front desk."]
+let presets = {
+    "Family": {organization: "My Family", message: "Ask a parent if you need help.", blockedCapabilities: ["messages.compose"], allowInstall: false, allowScripts: false, settings: {"network.blocklist": sites["Social media"].join(", "), "security.unknownSources": false, "network.httpsOnly": true}},
+    "School": {organization: "My School", message: "Ask your teacher if you need help.", blockedCapabilities: ["camera.capture", "messages.compose"], blockedApps: games, allowInstall: false, allowScripts: false, requirePasscode: true, settings: {"network.blocklist": sites["Social media"].concat(sites["Games"]).join(", "), "developer.enabled": false, "security.unknownSources": false, "lock.auto": "300"}},
+    "Company": {organization: "My Company", message: "Contact the IT desk for help.", requirePasscode: true, settings: {"lock.auto": "60", "lock.showNotifications": false, "security.unknownSources": false, "security.wipe": true, "network.httpsOnly": true, "privacy.clipboard": false}},
+    "Shared or public device": {organization: "My Library", message: "Please return this device to the front desk.", blockedCapabilities: ["contacts.read", "contacts.write", "messages.compose", "photos.read"], allowInstall: false, allowUninstall: false, allowScripts: false, settings: {"web.private": true, "lock.auto": "60", "developer.enabled": false}},
+    "Focus": {organization: "My Company", blockedApps: games, settings: {"network.blocklist": sites["Social media"].concat(sites["Video"]).join(", "), "notifications.dnd": true}},
+}
+// Only what an app must ask for can sensibly be blocked. The rest keeps apps working.
+let features = system.access().filter(fn(c) => c.user == "ask")
+
+fn blank() => {organization: "My Family", settings: {}}
+var p = blank()
+try { p = json.parse(files.read("draft.json")) } catch { }
+p.settings = p.settings ?? {}
+
+fn save() { files.write("draft.json", json.stringify(p)) }
+fn list(key) => p[key] ?? []
+fn toggle(key, value) {
+    let l = list(key).copy()
+    if !l.remove(value) { l.push(value) }
+    if l.length == 0 && key != "allowedApps" { p.delete(key) } else { p[key] = l }
+    save()
+}
+fn text() {
+    let out = p.copy()
+    if out.settings.size() == 0 { out.delete("settings") }
+    return json.stringify(out, true) + "\n"
+}
+fn number(n) => n == 0 ? "None" : str(n)
+fn attempt(action) { try { action() } catch e { popups.alert("That did not work", e.message) } }
+fn label(s, v) {
+    if s.kind == "toggle" { return v ? "On" : "Off" }
+    if s.kind == "choice" { return s.options.find(fn(o) => o.value == v)?.label ?? str(v) }
+    return s.kind == "slider" ? str(v.round(2)) : v || "Empty"
+}
+
+// Typing is never needed, but own words are possible everywhere they make sense.
+fn chooseText(title, key, options) {
+    let i = popups.choose(title, options.concat(key == "organization" ? ["Type another…"] : ["Type another…", "None"]))
+    if i == null { return }
+    if i < options.length { p[key] = options[i] } else if i == options.length {
+        let t = popups.prompt(title, value: p[key] ?? "")
+        if t?.trim() { p[key] = t.trim() }
+    } else { p.delete(key) }
+    save()
+}
+fn loadPreset() {
+    let i = popups.choose("Start from", presets.keys().concat(["Empty profile"]))
+    if i == null { return }
+    if (p.settings.size() > 0 || p.size() > 3) && !popups.confirm("Replace this profile?", "What you have chosen so far is lost.", ok: "Replace", danger: true) { return }
+    p = i < presets.size() ? json.parse(json.stringify(presets.values()[i])) : blank()
+    p.settings = p.settings ?? {}
+    save()
+}
+
+view Features() {
+    ui.screen("Block features") {
+        ui.text("Blocked for every app, built-in ones too.", color: "muted", size: 14)
+        ui.section {
+            for c in features {
+                ui.item(c.title, key: c.capability, subtitle: c.warning) { ui.toggle(c.capability in list("blockedCapabilities"), fn(v) { toggle("blockedCapabilities", c.capability) }) }
+            }
+        }
+    }
+}
+view Apps() {
+    let only = p.allowedApps != null
+    ui.screen("Apps") {
+        ui.section("Block built-in apps", footer: "Settings always stays, so the profile can be seen and removed.") {
+            for name, id in builtIn { ui.item(name, key: id) { ui.toggle(id in list("blockedApps"), fn(v) { toggle("blockedApps", id) }) } }
+        }
+        ui.section("Added apps") {
+            ui.item("Allow only the ones I choose", subtitle: only ? "Every other added app is blocked" : "Off: block the ones I choose") {
+                ui.toggle(only, fn(v) {
+                    if v { p.allowedApps = []; p.blockedApps = list("blockedApps").filter(fn(a) => a.startsWith("grid.")) } else { p.delete("allowedApps") }
+                    if p.blockedApps?.length == 0 { p.delete("blockedApps") }
+                    save()
+                })
+            }
+            if !only {
+                ui.item(games.every(fn(g) => g in list("blockedApps")) ? "Allow all games" : "Block all games", fn() {
+                    let all = games.every(fn(g) => g in list("blockedApps"))
+                    let rest = list("blockedApps").filter(fn(a) => !(a in games))
+                    p.blockedApps = all ? rest : rest.concat(games)
+                    if p.blockedApps.length == 0 { p.delete("blockedApps") }
+                    save()
+                }, symbol: "gamecontroller.fill", color: "purple")
+            }
+        }
+        ui.section(only ? "Allowed" : "Blocked") {
+            for name, id in store { ui.item(name, key: id) { ui.toggle(id in list(only ? "allowedApps" : "blockedApps"), fn(v) { toggle(only ? "allowedApps" : "blockedApps", id) }) } }
+        }
+    }
+}
+
+fn blocked() => (p.settings["network.blocklist"] ?? "").split(",").map(fn(s) => s.trim()).filter(fn(s) => s != "")
+fn setBlocked(l) { if l.length == 0 { p.settings.delete("network.blocklist") } else { p.settings["network.blocklist"] = l.join(", ") }; save() }
+view Sites() {
+    ui.screen("Block websites", actions: [{symbol: "plus", title: "Type another", action: fn() {
+        let s = popups.prompt("Website", placeholder: "example.com")?.trim()?.lower()?.replace("https://", "")?.replace("http://", "")?.replace("www.", "")
+        if s && !(s in blocked()) { setBlocked(blocked().concat([s.split("/").first])) }
+    }}]) {
+        ui.text("Blocked in Browser and for every app.", color: "muted", size: 14)
+        let known = sites.values().flat()
+        let own = blocked().filter(fn(s) => !(s in known))
+        if own.length > 0 { ui.section("Added by you") { for s in own { ui.item(s, key: s) { ui.toggle(true, fn(v) { setBlocked(blocked().filter(fn(x) => x != s)) }) } } } }
+        for group, domains in sites {
+            let all = domains.every(fn(d) => d in blocked())
+            ui.section(group) {
+                ui.item(all ? "Allow all" : "Block all", fn() { let rest = blocked().filter(fn(b) => !(b in domains)); setBlocked(all ? rest : rest.concat(domains)) }, color: "blue", symbol: all ? "checkmark.circle" : "nosign")
+                for d in domains { ui.item(d, key: d) { ui.toggle(d in blocked(), fn(v) { setBlocked(v ? blocked().concat([d]) : blocked().filter(fn(b) => b != d)) }) } }
+            }
+        }
+    }
+}
+
+view Lockable(s) {
+    let on = p.settings.has(s.key)
+    let v = p.settings[s.key]
+    ui.item(s.title, key: s.key, subtitle: on ? "Locked to: ${label(s, v)}" : s.note) {
+        ui.toggle(on, fn(x) { if x { p.settings[s.key] = settings.get(s.key) } else { p.settings.delete(s.key) }; save() })
+    }
+    if on {
+        ui.row(padding: 12, gap: 10, key: s.key + " value") {
+            match s.kind {
+                "toggle" => ui.picker(v, [{value: true, label: "On"}, {value: false, label: "Off"}], fn(x) { p.settings[s.key] = x; save() }, style: "segments")
+                "choice" => ui.picker(v, s.options, fn(x) { p.settings[s.key] = x; save() })
+                "slider" => ui.slider(v, fn(x) { p.settings[s.key] = x; save() }, min: s.min, max: s.max, step: s.step)
+                _ => ui.button("Change text", fn() { let t = popups.prompt(s.title, value: v); if t != null { p.settings[s.key] = t.trim(); save() } }, small: true, kind: "tinted")
+            }
+        }
+    }
+}
+fn openSection(id, title) {
+    ui.push(view() {
+        ui.screen(title) {
+            ui.text("Turn a setting on here to lock it. People cannot change it while they are managed.", color: "muted", size: 14)
+            ui.section { for s in schema.settings { if s.section == id && s.key != "network.blocklist" { Lockable(s) } } }
+        }
+    })
+}
+view SettingsList() {
+    ui.screen("Lock settings") {
+        ui.section {
+            for sec in schema.sections {
+                let n = schema.settings.filter(fn(s) => s.section == sec.id && s.key != "network.blocklist" && p.settings.has(s.key)).length
+                ui.item(sec.title, fn() { openSection(sec.id, sec.title) }, key: sec.id, symbol: sec.symbol, color: sec.color, value: n > 0 ? "${n} locked" : null, chevron: true)
+            }
+        }
+    }
+}
+
+var pad = ""
+view CodePad() {
+    ui.screen("Removal code") {
+        ui.text("Whoever knows this code can remove the profile. Without one, anybody using the device can.", color: "muted", size: 14)
+        ui.text(pad == "" ? "No code" : pad, size: 40, mono: true, weight: "bold", align: "center", width: "fill")
+        ui.grid(3, gap: 10) {
+            for k in ["1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫", "0", "?"] {
+                ui.stack(key: k, height: 62, width: "fill", radius: 16, bg: "card", onTap: fn() {
+                    system.haptic("select")
+                    if k == "⌫" { pad = pad.slice(0, math.max(0, pad.length - 1)) } else if k == "?" { pad = str(random.int(100000, 999999)) } else if pad.length < 12 { pad += k }
+                }) { ui.text(k, size: 26) }
+            }
+        }
+        ui.text("? makes a random code. Write it down somewhere safe.", size: 13, color: "muted")
+        ui.button(pad == "" ? "Use no code" : "Use this code", fn() { if pad == "" { p.delete("removalCode") } else { p.removalCode = pad }; save(); ui.pop() }, width: "fill")
+    }
+}
+
+fn fileName() => (p.organization.lower().matches("[a-z0-9]+").flat().join("-") || "grid") + "-profile-" + time.format(time.now(), "yyyyMMdd-HHmmss") + ".json"
+fn write() {
+    let path = "/Home/Documents/" + fileName()
+    fs.write(path, text())
+    return path
+}
+view Export() {
+    let check = mdm.check(text())
+    ui.screen("Finish") {
+        if !check.ok { ui.card { ui.text("This profile has a problem", weight: "semibold", color: "red"); ui.text(check.error) } } else {
+            ui.section("What this profile does") {
+                if check.rules.length == 0 { ui.item("Nothing yet", subtitle: "Go back and choose some rules") }
+                for i, r in check.rules { ui.item(r, key: "${i}") }
+            }
+            if p.removalCode == null { ui.text("There is no removal code, so anybody using the device can remove this profile.", size: 14, color: "orange") }
+            ui.button("Save JSON file", fn() { attempt(fn() {
+                let path = write()
+                system.haptic("success")
+                popups.alert("Saved in Documents", "${path.split("/").last}\n\nTo use it here, open Settings > Device management > Add a profile > From a file in Documents.")
+            }) }, symbol: "square.and.arrow.down", width: "fill")
+            ui.row(gap: 10) {
+                ui.button("Send to iOS", fn() { attempt(fn() { fs.exportToIOS(write()) }) }, symbol: "square.and.arrow.up", kind: "tinted", width: "fill")
+                ui.button("Copy", fn() { attempt(fn() { system.copy(text()); popups.toast("Copied") }) }, symbol: "doc.on.doc", kind: "tinted", width: "fill")
+            }
+        }
+        ui.section("JSON") { ui.column(padding: 14) { ui.text(text(), mono: true, size: 12, select: true) } }
+    }
+}
+
+view Rule(title, note, key, on) {
+    ui.item(title, subtitle: note) { ui.toggle(p[key] == on, fn(v) { if v { p[key] = on } else { p.delete(key) }; save() }) }
+}
+ui.run(view() {
+    ui.screen("Profile Maker", large: true, actions: [{symbol: "wand.and.stars", title: "Presets", action: loadPreset}]) {
+        ui.button("Start from a ready-made profile", loadPreset, symbol: "wand.and.stars", kind: "tinted", width: "fill")
+        ui.section("Who manages the device") {
+            ui.item("Name", fn() { chooseText("Who manages it?", "organization", names) }, value: p.organization, chevron: true)
+            ui.item("Message", fn() { chooseText("Message to show", "message", messages) }, value: p.message ?? "None", chevron: true)
+        }
+        ui.section("Rules") {
+            Rule("Prevent adding apps", "From GridStore and from files", "allowInstall", false)
+            Rule("Prevent removing apps", null, "allowUninstall", false)
+            Rule("Prevent running .mlx files", null, "allowScripts", false)
+            Rule("Require a passcode", null, "requirePasscode", true)
+            ui.item("Removal code", fn() { pad = p.removalCode ?? ""; ui.push(CodePad) }, value: p.removalCode ?? "None", chevron: true)
+        }
+        ui.section("Block and lock") {
+            ui.item("Features", fn() { ui.push(Features) }, symbol: "hand.raised.fill", color: "red", value: number(list("blockedCapabilities").length), chevron: true)
+            ui.item("Apps", fn() { ui.push(Apps) }, symbol: "square.grid.2x2.fill", color: "indigo", value: p.allowedApps != null ? "Only ${p.allowedApps.length}" : number(list("blockedApps").length), chevron: true)
+            ui.item("Websites", fn() { ui.push(Sites) }, symbol: "globe", color: "blue", value: number(blocked().length), chevron: true)
+            ui.item("Settings", fn() { ui.push(SettingsList) }, symbol: "gearshape.fill", color: "gray", value: number(p.settings.keys().filter(fn(k) => k != "network.blocklist").length), chevron: true)
+        }
+        ui.button("Review and export", fn() { ui.push(Export) }, symbol: "checkmark.shield.fill", width: "fill")
+    }
+})

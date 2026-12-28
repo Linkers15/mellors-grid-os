@@ -1,0 +1,84 @@
+use system, files, home, popups, ui
+
+let symbols = ["figure.walk", "book.fill", "drop.fill", "bed.double.fill", "leaf.fill", "dumbbell.fill", "pencil", "music.note", "heart.fill", "fork.knife", "brain", "star.fill"]
+let ideas = ["Exercise", "Read", "Drink water", "Sleep early", "Eat vegetables", "Stretch", "Write a journal", "Practise music", "Call family", "Cook at home", "Meditate", "Tidy up"]
+var habits = files.exists("habits.json") ? json.parse(files.read("habits.json")) : []
+
+fn key(back) => time.format(noon() - back * 86400000, "yyyy-MM-dd")
+fn noon() { let t = time.parts(time.now()); return time.make(t.year, t.month, t.day, 12) }
+fn streak(h) {
+    // Today does not break a streak until it is over.
+    var n = 0
+    var back = key(0) in h.days ? 0 : 1
+    while key(back) in h.days { n += 1; back += 1 }
+    return n
+}
+fn save() {
+    files.write("habits.json", json.stringify(habits))
+    try {
+        let left = habits.filter(fn(h) => !(key(0) in h.days)).length
+        if habits.length == 0 { home.widget(null) } else { home.widget("Habits", left == 0 ? "All done today" : "${left} to go", "flame.fill") }
+    } catch { }
+}
+fn mark(h, back) {
+    let k = key(back)
+    if h.days.has(k) { h.days.delete(k) } else { h.days[k] = true; system.haptic("success") }
+    save()
+}
+fn add() {
+    let left = ideas.filter(fn(i) => !habits.some(fn(h) => h.name == i))
+    let i = popups.choose("New habit", ["Type my own…"].concat(left))
+    if i == null { return }
+    let name = i == 0 ? popups.prompt("Name of the habit")?.trim() : left[i - 1]
+    if !name { return }
+    habits.push({id: random.id(), name, symbol: i == 0 ? "star.fill" : symbols[ideas.indexOf(name)], days: {}})
+    save()
+}
+fn details(h) {
+    ui.push(view() {
+        let all = h.days.keys()
+        ui.screen(h.name) {
+            ui.section {
+                ui.item("Streak now", value: "${streak(h)} days")
+                ui.item("Days in all", value: str(all.length))
+                ui.item("Last 30 days", value: "${([...0..30].filter(fn(b) => key(b) in h.days).length / 30 * 100).round()}%")
+            }
+            ui.text("Last five weeks. Tap a day to change it.", size: 14, color: "muted")
+            ui.grid(7, gap: 6) {
+                for back in [...0..35].reverse() {
+                    let on = key(back) in h.days
+                    ui.stack(key: "${back}", height: 42, width: "fill", radius: 10, bg: on ? "orange" : "card", onTap: fn() { mark(h, back) }) { ui.text(time.format(noon() - back * 86400000, "d"), size: 14, align: "center", color: on ? "white" : "muted") }
+                }
+            }
+            ui.section("Symbol") { ui.grid(6, gap: 8, padding: 12) { for s in symbols { ui.stack(key: s, height: 42, width: "fill", radius: 10, bg: s == h.symbol ? "accent" : "fill", onTap: fn() { h.symbol = s; save() }) { ui.icon(s, color: s == h.symbol ? "white" : "text") } } } }
+            ui.button("Rename", fn() { let n = popups.prompt("Name", value: h.name)?.trim(); if n { h.name = n; save() } }, kind: "tinted")
+            ui.button("Delete habit", fn() { if popups.confirm("Delete ${h.name}?", "Its history is lost.", ok: "Delete", danger: true) { habits.remove(h); save(); ui.pop() } }, danger: true, kind: "tinted")
+        }
+    })
+}
+
+ui.run(view() {
+    ui.screen("Habits", large: true, actions: [{symbol: "plus", title: "New habit", action: add}]) {
+        if habits.length == 0 { ui.empty("flame", "No habits yet", "Start with one small thing."); ui.button("Add a habit", add) }
+        for h in habits {
+            let n = streak(h)
+            ui.card(key: h.id) {
+                ui.row(gap: 12, onTap: fn() { details(h) }) {
+                    ui.icon(h.symbol, size: 20, color: "orange")
+                    ui.text(h.name, weight: "semibold", size: 18, width: "fill", lines: 1)
+                    if n > 0 { ui.icon("flame.fill", size: 14, color: "orange"); ui.text(n, weight: "bold") }
+                    ui.icon("chevron.right", size: 12, color: "muted")
+                }
+                ui.row(gap: 6) {
+                    for back in [...0..7].reverse() {
+                        let on = key(back) in h.days
+                        ui.column(key: "${back}", gap: 4, align: "center", width: "fill", onTap: fn() { mark(h, back) }) {
+                            ui.text(back == 0 ? "Today" : time.format(noon() - back * 86400000, "EEE"), size: 11, color: "muted", lines: 1)
+                            ui.icon(on ? "checkmark.circle.fill" : "circle", size: 26, color: on ? "orange" : "muted")
+                        }
+                    }
+                }
+            }
+        }
+    }
+})

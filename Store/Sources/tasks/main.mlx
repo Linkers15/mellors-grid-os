@@ -1,0 +1,82 @@
+use system, files, notifications, popups, ui
+
+let levels = [{value: 2, label: "High"}, {value: 1, label: "Normal"}, {value: 0, label: "Low"}]
+let tints = ["gray", "blue", "red"]
+var tasks = files.exists("tasks.json") ? json.parse(files.read("tasks.json")) : []
+var typed = ""
+var show = "open"
+
+fn save() { files.write("tasks.json", json.stringify(tasks)) }
+fn today() { let t = time.parts(time.now()); return time.make(t.year, t.month, t.day) }
+fn morning(ms) { let t = time.parts(ms); return time.make(t.year, t.month, t.day, 9, 0) }
+fn day(ms) {
+    let d = ((morning(ms) - morning(time.now())) / 86400000).round()
+    return d == 0 ? "Today" : d == 1 ? "Tomorrow" : d == -1 ? "Yesterday" : d < 0 ? "${-d} days late" : d < 7 ? time.format(ms, "EEEE") : time.date(ms)
+}
+fn late(t) => t.due != null && t.due < today()
+
+fn remind(t) {
+    try {
+        notifications.cancel(t.id)
+        if t.due != null && !t.done && t.remind && t.due > time.now() { notifications.schedule("Due today", t.title, t.due, id: t.id) }
+    } catch e { if t.remind { t.remind = false; popups.toast("No reminder: ${e.message}") } }
+}
+fn add() {
+    if !typed.trim() { return }
+    tasks.unshift({id: random.id(), title: typed.trim(), level: 1, due: null, remind: false, done: false, note: ""})
+    typed = ""
+    system.haptic("light")
+    save()
+}
+fn finish(t) { t.done = !t.done; system.haptic(t.done ? "success" : "light"); remind(t); save() }
+fn remove(t) { t.done = true; remind(t); tasks.remove(t); save() }
+
+fn edit(t) {
+    ui.push(view() {
+        ui.screen("Task") {
+            ui.input(t.title, fn(v) { t.title = v; save() }, size: 20)
+            ui.section("Priority") { ui.column(padding: 12) { ui.picker(t.level, levels, fn(v) { t.level = v; save() }, style: "segments") } }
+            ui.section("Due") {
+                ui.row(padding: 12, gap: 8) {
+                    for name, n in {Today: 0, Tomorrow: 1, "Next week": 7} { ui.button(name, fn() { t.due = morning(time.now() + n * 86400000); remind(t); save() }, key: name, small: true, kind: "tinted") }
+                }
+                if t.due != null {
+                    ui.item(day(t.due)) { ui.date(t.due, fn(v) { t.due = morning(v); remind(t); save() }, mode: "date") }
+                    ui.item("Remind me at 9:00") { ui.toggle(t.remind, fn(v) { t.remind = v; remind(t); save() }) }
+                    ui.item("No date", fn() { t.due = null; t.remind = false; remind(t); save() }, danger: true)
+                }
+            }
+            ui.section("Notes") { ui.editor(t.note, fn(v) { t.note = v; save() }, height: 130, placeholder: "Anything to remember") }
+            ui.button("Delete task", fn() { remove(t); ui.pop() }, danger: true, kind: "tinted")
+        }
+    })
+}
+
+ui.run(view() {
+    let open = tasks.filter(fn(t) => !t.done)
+    let done = tasks.filter(fn(t) => t.done)
+    let list = show == "done" ? done : show == "today" ? open.filter(fn(t) => t.due != null && t.due < today() + 86400000) : open
+    ui.screen("Tasks", large: true) {
+        ui.row(gap: 8) {
+            ui.input(typed, fn(v) { typed = v }, placeholder: "Add a task", onSubmit: add)
+            ui.button("", add, symbol: "plus", small: true)
+        }
+        ui.picker(show, [{value: "open", label: "Open ${open.length}"}, {value: "today", label: "Today"}, {value: "done", label: "Done ${done.length}"}], fn(v) { show = v }, style: "segments")
+        if list.length == 0 { ui.empty(show == "done" ? "tray" : "checkmark.circle", show == "done" ? "Nothing finished yet" : "All clear") } else {
+            ui.section {
+                // Most important first, then the soonest.
+                for t in list.sort(fn(t) => -t.level * 10000000000000 + (t.due ?? 9000000000000)) {
+                    ui.row(key: t.id, padding: 12, gap: 12) {
+                        ui.icon(t.done ? "checkmark.circle.fill" : "circle", size: 24, color: tints[t.level], onTap: fn() { finish(t) })
+                        ui.column(gap: 2, width: "fill", onTap: fn() { edit(t) }) {
+                            ui.text(t.title, strike: t.done, color: t.done ? "muted" : "text", weight: t.level == 2 ? "semibold" : "regular")
+                            if t.due != null { ui.text(day(t.due), size: 13, color: late(t) && !t.done ? "red" : "muted") }
+                        }
+                        ui.icon("chevron.right", size: 12, color: "muted")
+                    }
+                }
+            }
+        }
+        if show == "done" && done.length > 0 { ui.button("Delete finished tasks", fn() { if popups.confirm("Delete ${done.length} finished?", ok: "Delete", danger: true) { tasks = tasks.filter(fn(t) => !t.done); save() } }, danger: true, kind: "tinted") }
+    }
+})

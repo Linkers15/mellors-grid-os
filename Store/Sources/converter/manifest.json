@@ -1,0 +1,17 @@
+{
+  "id": "mellors.converter",
+  "name": "Unit Converter",
+  "version": "1.0.0",
+  "author": "Mellors",
+  "summary": "Length, weight, temperature and more.",
+  "category": "Utilities",
+  "description": "Pick a kind of measurement and type a number to see it in every unit at once. Eight kinds, no internet needed.",
+  "icon": {
+    "symbol": "arrow.left.arrow.right",
+    "colors": [
+      "#5AC8FA",
+      "#0A84FF"
+    ]
+  },
+  "permissions": []
+}

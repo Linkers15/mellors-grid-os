@@ -1,0 +1,86 @@
+use system, files, gfx, popups, ui
+
+var r = 94
+var g = 92
+var b = 230
+var saved = files.exists("colors.json") ? json.parse(files.read("colors.json")) : ["#FF453A", "#FF9F0A", "#30D158", "#0A84FF", "#5E5CE6"]
+
+fn hex() => gfx.rgb(r, g, b).slice(0, 7)
+fn part(h, i) => h.lower().slice(i, i + 2).chars().reduce(fn(sum, c) => sum * 16 + "0123456789abcdef".indexOf(c), 0)
+fn use1(h) { r = part(h, 1); g = part(h, 3); b = part(h, 5); system.haptic("select") }
+fn hsl() {
+    let x = r / 255
+    let y = g / 255
+    let z = b / 255
+    let high = math.max(x, y, z)
+    let low = math.min(x, y, z)
+    let l = (high + low) / 2
+    let d = high - low
+    if d == 0 { return [0, 0, l] }
+    let s = d / (1 - math.abs(2 * l - 1))
+    let h = high == x ? (y - z) / d % 6 : high == y ? (z - x) / d + 2 : (x - y) / d + 4
+    return [h * 60, s, l]
+}
+fn light(h) {
+    let f = fn(v) => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
+    return 0.2126 * f(part(h, 1) / 255) + 0.7152 * f(part(h, 3) / 255) + 0.0722 * f(part(h, 5) / 255)
+}
+fn contrast(h, other) {
+    let a = light(h) + 0.05
+    let c = light(other) + 0.05
+    return math.max(a, c) / math.min(a, c)
+}
+fn copy(t) { try { system.copy(t); popups.toast("Copied ${t}") } catch e { popups.alert("Cannot copy", e.message) } }
+fn keep() { files.write("colors.json", json.stringify(saved)) }
+
+view Swatches(list) {
+    ui.row(gap: 6) { for i, h in list { ui.stack(key: "${i}", height: 48, width: "fill", radius: 10, bg: h, onTap: fn() { use1(h) }) {} } }
+}
+view Channel(name, value, color, set) {
+    ui.row(gap: 10) {
+        ui.text(name, width: 16, weight: "bold", color: color)
+        ui.slider(value, set, min: 0, max: 255, step: 1)
+        ui.text(value, width: 36, align: "right", mono: true, size: 14)
+    }
+}
+
+ui.run(view() {
+    let h = hex()
+    let c = hsl()
+    ui.screen("Color Lab", actions: [{symbol: "shuffle", title: "Surprise me", action: fn() { r = random.int(0, 255); g = random.int(0, 255); b = random.int(0, 255) }}]) {
+        ui.stack(height: 130, width: "fill", radius: 20, bg: h, onTap: fn() { copy(h) }) {
+            ui.column(align: "center", gap: 2) {
+                ui.text(h, size: 30, weight: "bold", mono: true, color: contrast(h, "#FFFFFF") > 3 ? "white" : "black")
+                ui.text("Tap to copy", size: 13, color: contrast(h, "#FFFFFF") > 3 ? "white" : "black")
+            }
+        }
+        ui.card {
+            Channel("R", r, "red", fn(v) { r = v })
+            Channel("G", g, "green", fn(v) { g = v })
+            Channel("B", b, "blue", fn(v) { b = v })
+        }
+        ui.text("Shades", weight: "semibold")
+        Swatches([0.15, 0.3, 0.45, 0.6, 0.75, 0.9].map(fn(l) => gfx.hsl(c[0], c[1], l)))
+        ui.text("Goes with", weight: "semibold")
+        Swatches([gfx.hsl(c[0] + 180, c[1], c[2]), gfx.hsl(c[0] + 30, c[1], c[2]), gfx.hsl(c[0] - 30, c[1], c[2]), gfx.hsl(c[0] + 120, c[1], c[2]), gfx.hsl(c[0] - 120, c[1], c[2])])
+        ui.section("Readable text on this color", footer: "4.5 or more is comfortable to read. 3 is enough for large text.") {
+            for name, other in {White: "#FFFFFF", Black: "#000000"} {
+                let ratio = contrast(h, other)
+                ui.item(name, key: name, value: "${ratio.fixed(1)}  ${ratio >= 4.5 ? "Good" : ratio >= 3 ? "Large text only" : "Hard to read"}")
+            }
+        }
+        ui.section("Values") {
+            ui.item("RGB", fn() { copy("rgb(${r}, ${g}, ${b})") }, value: "${r}, ${g}, ${b}")
+            ui.item("HSL", fn() { copy("hsl(${c[0].round()}, ${(c[1] * 100).round()}%, ${(c[2] * 100).round()}%)") }, value: "${(c[0] < 0 ? c[0] + 360 : c[0]).round()}°, ${(c[1] * 100).round()}%, ${(c[2] * 100).round()}%")
+            ui.item("Mellorix", fn() { copy("color: \"${h}\"") }, value: "color: \"${h}\"")
+        }
+        ui.row {
+            ui.text("Saved", weight: "semibold")
+            ui.spacer()
+            ui.button("Save this one", fn() { if !(h in saved) { saved.unshift(h); keep() } }, small: true, kind: "tinted")
+        }
+        ui.grid(6, gap: 8) {
+            for i, s in saved { ui.stack(key: s, height: 48, width: "fill", radius: 10, bg: s, onTap: fn() { use1(s) }, menu: [{title: "Copy", symbol: "doc.on.doc", action: fn() { copy(s) }}, {title: "Remove", symbol: "trash", danger: true, action: fn() { saved.removeAt(i); keep() }}]) {} }
+        }
+    }
+})

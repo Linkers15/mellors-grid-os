@@ -1,0 +1,85 @@
+use system, files, gfx, ui
+
+let plans = {"Tabata": [20, 10, 8], "HIIT": [40, 20, 10], "Strength": [60, 90, 5], "Focus": [1500, 300, 4]}
+var plan = files.exists("plan.json") ? json.parse(files.read("plan.json")) : [40, 20, 8]
+var speak = !files.exists("quiet")
+var state = "ready"     // ready, running, paused or done
+var stages = []         // {name, seconds, round}
+var at = 0
+var ends = 0
+var left = 0
+var said = 0
+
+fn save() { files.write("plan.json", json.stringify(plan)) }
+fn clock(s) => "${math.floor(s / 60)}:${str(s % 60).padStart(2, "0")}"
+fn length() => plan[0] * plan[2] + plan[1] * (plan[2] - 1)
+fn say(t) { if speak { try { system.speak(t) } catch { } } }
+fn enter(i, from) {
+    at = i
+    said = 0
+    ends = from + stages[i].seconds * 1000
+    system.haptic("heavy")
+    say(stages[i].name)
+}
+fn start() {
+    stages = [{name: "Get ready", seconds: 5, round: 1}]
+    for r in 1..=plan[2] {
+        stages.push({name: "Work", seconds: plan[0], round: r})
+        if r < plan[2] && plan[1] > 0 { stages.push({name: "Rest", seconds: plan[1], round: r}) }
+    }
+    state = "running"
+    enter(0, time.now())
+}
+fn tick() {
+    if state != "running" { return }
+    // Counting from the clock keeps it right even if Grid OS was away for a while.
+    while time.now() >= ends {
+        if at + 1 >= stages.length { state = "done"; system.haptic("success"); say("Well done"); return }
+        enter(at + 1, ends)
+    }
+    let s = math.ceil((ends - time.now()) / 1000)
+    if s <= 3 && s != said { said = s; system.haptic("light") }
+}
+fn pause() { if state == "running" { left = ends - time.now(); state = "paused" } else { ends = time.now() + left; state = "running" } }
+system.every(100, tick)
+
+view Setting(name, i, low, high, step) {
+    ui.column(padding: 12, gap: 6) {
+        ui.row { ui.text(name); ui.spacer(); ui.text(i == 2 ? str(plan[i]) : clock(plan[i]), weight: "semibold", mono: true) }
+        ui.slider(plan[i], fn(v) { plan[i] = v; save() }, min: low, max: math.max(high, plan[i]), step: step)
+    }
+}
+
+ui.run(view() {
+    ui.screen("Interval Timer") {
+        if state == "ready" {
+            ui.row(gap: 8) { for name, p in plans { ui.button(name, fn() { plan = p.copy(); save() }, key: name, small: true, kind: plan == p ? "filled" : "tinted", width: "fill") } }
+            ui.section { Setting("Work", 0, 5, 300, 5); Setting("Rest", 1, 0, 300, 5); Setting("Rounds", 2, 1, 30, 1) }
+            ui.section { ui.item("Speak at each change") { ui.toggle(speak, fn(v) { speak = v; if v { files.remove("quiet") } else { files.write("quiet", "") } }) } }
+            ui.button("Start, ${clock(length())} in all", start, symbol: "play.fill", width: "fill")
+        } else if state == "done" {
+            ui.empty("trophy.fill", "Well done!", "${plan[2]} rounds finished")
+            ui.button("Again", start, width: "fill")
+            ui.button("Change plan", fn() { state = "ready" }, kind: "tinted", width: "fill")
+        } else {
+            let s = stages[at]
+            let ms = state == "paused" ? left : math.max(0, ends - time.now())
+            let color = s.name == "Work" ? "red" : s.name == "Rest" ? "green" : "orange"
+            ui.column(align: "center", width: "fill", gap: 22, padding: 10) {
+                ui.text(s.name, size: 34, weight: "bold", color: color)
+                ui.stack(width: 280, height: 280) {
+                    gfx.canvas(280, 280, draw: fn(c) {
+                        gfx.circle(140, 140, 128, "fill", stroke: 14)
+                        if ms > 0 { gfx.arc(140, 140, 128, -90, -90 + 360 * ms / (s.seconds * 1000), color, stroke: 14) }
+                    })
+                    ui.text(clock(math.ceil(ms / 1000)), size: 72, weight: "thin", mono: true)
+                }
+                ui.text("Round ${s.round} of ${plan[2]}", size: 18)
+                ui.row(gap: 14) {
+                    ui.button("Stop", fn() { state = "ready" }, kind: "tinted", danger: true)
+                    ui.button(state == "paused" ? "Resume" : "Pause", pause)
+                }
+            }
+        }
+    }
+})

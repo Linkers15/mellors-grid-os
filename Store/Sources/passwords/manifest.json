@@ -1,0 +1,19 @@
+{
+  "id": "mellors.passwords",
+  "name": "Password Maker",
+  "version": "1.0.0",
+  "author": "Mellors",
+  "summary": "Strong passwords you can trust.",
+  "category": "Utilities",
+  "description": "Makes random passwords or easy-to-type phrases and shows how long they would take to guess. Nothing is saved or sent anywhere.",
+  "icon": {
+    "symbol": "key.fill",
+    "colors": [
+      "#FFD60A",
+      "#C77700"
+    ]
+  },
+  "permissions": [
+    "system.clipboard"
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "id": "mellors.encoder",
+  "name": "Encoder",
+  "version": "1.0.0",
+  "author": "Mellors",
+  "summary": "Base64, web addresses, hashes and text facts.",
+  "category": "Developer",
+  "description": "Turn text into Base64 or web address form and back, make its SHA-256 fingerprint, and count its letters, words and lines. Nothing leaves your phone.",
+  "icon": {
+    "symbol": "lock.doc.fill",
+    "colors": [
+      "#7DD3A8",
+      "#1D7F55"
+    ]
+  },
+  "permissions": [
+    "system.clipboard"
+  ]
+}

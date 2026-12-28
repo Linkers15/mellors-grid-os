@@ -1,0 +1,17 @@
+{
+  "id": "mellors.blocks",
+  "name": "Blocks",
+  "version": "1.0.0",
+  "author": "Mellors",
+  "summary": "Stack falling shapes and clear full rows.",
+  "category": "Games",
+  "description": "Turn and place falling shapes to fill whole rows. Clearing several at once scores more, and every ten rows it gets faster.",
+  "icon": {
+    "symbol": "square.stack.3d.down.right.fill",
+    "colors": [
+      "#5AC8FA",
+      "#5E5CE6"
+    ]
+  },
+  "permissions": []
+}

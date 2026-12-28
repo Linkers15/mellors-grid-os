@@ -1,0 +1,62 @@
+use system, files, popups, ui
+
+let words = "amber anchor apple arrow autumn bamboo basket beacon berry blanket blossom breeze bridge bronze butter button cabin cactus candle canyon carbon castle cedar cherry cinder circle citrus clover cobalt comet copper coral cotton cricket crystal daisy desert dolphin dragon eagle ember engine falcon feather fern forest fossil galaxy garden ginger glacier granite harbor hazel helmet hollow honey island ivory jasmine jungle kettle ladder lagoon lantern lemon lily lunar magnet maple marble meadow melon mint mirror mosaic mountain needle nickel oasis ocean olive onyx orbit orchid otter oyster paper parrot pebble pepper piano pilot planet plum pocket pollen prairie pumpkin quartz rabbit radar raven ribbon river rocket saddle saffron salmon sapphire shadow silver sparrow spiral spring spruce summit sunset tiger timber topaz tulip tunnel turtle valley velvet violet walnut willow window winter wizard zebra zephyr".split(" ")
+var phrase = false
+var size = 16
+var count = 5
+var upper = true
+var digits = true
+var symbols = true
+var clear = true        // Leaves out characters that look alike.
+var made = ""
+
+fn pool() {
+    var all = "abcdefghijklmnopqrstuvwxyz"
+    if upper { all += "ABCDEFGHIJKLMNOPQRSTUVWXYZ" }
+    if digits { all += "0123456789" }
+    if symbols { all += "!@#$%&*?-_=+" }
+    return all.chars().filter(fn(c) => !clear || !"Il1O0o".contains(c))
+}
+fn make() {
+    if phrase {
+        made = [...0..count].map(fn(i) { let w = random.pick(words); return upper ? w.slice(0, 1).upper() + w.slice(1) : w }).join("-") + (digits ? "-${random.int(10, 99)}" : "")
+        return
+    }
+    let from = pool()
+    // Try again until every chosen kind of character is in it.
+    for attempt in 0..200 {
+        made = [...0..size].map(fn(i) => random.pick(from)).join("")
+        if (!upper || made.test("[A-Z]")) && (!digits || made.test("\\d")) && (!symbols || made.test("[^A-Za-z0-9]")) { return }
+    }
+}
+fn bits() => phrase ? count * math.log(words.length) / math.log(2) + (digits ? 6.5 : 0) : size * math.log(pool().length) / math.log(2)
+fn strength() => match bits() { 0..40 => ["Weak", "red", 0.25], 40..60 => ["Fair", "orange", 0.5], 60..80 => ["Strong", "green", 0.75], _ => ["Very strong", "green", 1] }
+fn change(action) { action(); make() }
+make()
+
+ui.run(view() {
+    let s = strength()
+    ui.screen("Password Maker") {
+        ui.picker(phrase, [{value: false, label: "Characters"}, {value: true, label: "Words"}], fn(v) { change(fn() { phrase = v }) }, style: "segments")
+        ui.card {
+            ui.text(made, size: 22, mono: true, weight: "semibold", select: true)
+            ui.progress(s[2])
+            ui.text("${s[0]}, about ${bits().round()} bits", color: s[1], size: 14)
+        }
+        ui.row(gap: 10) {
+            ui.button("Copy", fn() { try { system.copy(made); popups.toast("Copied. Clear your clipboard after using it") } catch e { popups.alert("Cannot copy", e.message) } }, symbol: "doc.on.doc", width: "fill")
+            ui.button("Another", make, symbol: "arrow.clockwise", kind: "tinted", width: "fill")
+        }
+        ui.section(phrase ? "${count} words" : "${size} characters") {
+            ui.column(padding: 14) {
+                if phrase { ui.slider(count, fn(v) { change(fn() { count = v }) }, min: 3, max: 8, step: 1) } else { ui.slider(size, fn(v) { change(fn() { size = v }) }, min: 8, max: 40, step: 1) }
+            }
+            ui.item("Capital letters") { ui.toggle(upper, fn(v) { change(fn() { upper = v }) }) }
+            ui.item("Numbers") { ui.toggle(digits, fn(v) { change(fn() { digits = v }) }) }
+            if !phrase {
+                ui.item("Symbols") { ui.toggle(symbols, fn(v) { change(fn() { symbols = v }) }) }
+                ui.item("Skip look-alikes", subtitle: "Leaves out I, l, 1, O, o and 0") { ui.toggle(clear, fn(v) { change(fn() { clear = v }) }) }
+            }
+        }
+    }
+})

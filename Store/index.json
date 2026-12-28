@@ -2,6 +2,81 @@
   "apps": [
     {
       "author": "Mellors",
+      "category": "Developer",
+      "description": "Build GET, POST, PUT, PATCH and DELETE requests with headers and a body. Answers show status, time, headers and tidy JSON. Your requests are kept.",
+      "developerOnly": false,
+      "entry": "main.mlx",
+      "icon": {
+        "colors": [
+          "#FF8A3D",
+          "#D84315"
+        ],
+        "file": "",
+        "symbol": "network"
+      },
+      "id": "mellors.apiclient",
+      "name": "API Client",
+      "opens": [],
+      "path": "apps/mellors.apiclient-1.0.0.mgapp",
+      "permissions": [
+        "http.request",
+        "system.clipboard"
+      ],
+      "sha256": "f3fe63f90c0c61bdfb0bde845d8a599e8129de7f39dca4ac2451479d76cecd8e",
+      "size": 5077,
+      "summary": "Send web requests and read the answers.",
+      "version": "1.0.0"
+    },
+    {
+      "author": "Mellors",
+      "category": "Games",
+      "description": "Turn and place falling shapes to fill whole rows. Clearing several at once scores more, and every ten rows it gets faster.",
+      "developerOnly": false,
+      "entry": "main.mlx",
+      "icon": {
+        "colors": [
+          "#5AC8FA",
+          "#5E5CE6"
+        ],
+        "file": "",
+        "symbol": "square.stack.3d.down.right.fill"
+      },
+      "id": "mellors.blocks",
+      "name": "Blocks",
+      "opens": [],
+      "path": "apps/mellors.blocks-1.0.0.mgapp",
+      "permissions": [],
+      "sha256": "7a42bf2d233e6525994248ff4ae2ba0d0c375c2d28ab9a5100538503889d5d6a",
+      "size": 6923,
+      "summary": "Stack falling shapes and clear full rows.",
+      "version": "1.0.0"
+    },
+    {
+      "author": "Mellors",
+      "category": "Games",
+      "description": "Slide your finger to move the paddle. Where the ball lands on it decides which way it goes. Each level adds rows and speed.",
+      "developerOnly": false,
+      "entry": "main.mlx",
+      "icon": {
+        "colors": [
+          "#FF6B6B",
+          "#C2185B"
+        ],
+        "file": "",
+        "symbol": "rectangle.grid.3x2.fill"
+      },
+      "id": "mellors.breakout",
+      "name": "Breakout",
+      "opens": [],
+      "path": "apps/mellors.breakout-1.0.0.mgapp",
+      "permissions": [],
+      "sha256": "0daa4ca584b473d1509ae811df8b76b10c58289b4d38baaebe5542f634585fa1",
+      "size": 4989,
+      "summary": "Break every brick with one ball.",
+      "version": "1.0.0"
+    },
+    {
+      "author": "Mellors",
       "category": "Utilities",
       "description": "Adds, subtracts, multiplies and divides. Tap a past result to use it again.",
       "developerOnly": false,
@@ -22,6 +97,228 @@
       "sha256": "252872593b812d74d58a173a06bd45645f4494f3e97d04c6c5f62089e11d0937",
       "size": 3426,
       "summary": "A calculator with history.",
+      "version": "1.0.0"
+    },
+    {
+      "author": "Mellors",
+      "category": "Developer",
+      "description": "Mix with sliders, see shades and colors that go together, and check that text is readable on top. Save colors and copy them for your Mellorix apps.",
+      "developerOnly": false,
+      "entry": "main.mlx",
+      "icon": {
+        "colors": [
+          "#FF9A5A",
+          "#D63AF9"
+        ],
+        "file": "",
+        "symbol": "paintpalette.fill"
+      },
+      "id": "mellors.colorlab",
+      "name": "Color Lab",
+      "opens": [],
+      "path": "apps/mellors.colorlab-1.0.0.mgapp",
+      "permissions": [
+        "system.clipboard"
+      ],
+      "sha256": "6b966b156a0697a7e8273c18ab6d82544fc362d9c092935a76d732ad0a218142",
+      "size": 5085,
+      "summary": "Mix colors, build palettes, copy the code.",
+      "version": "1.0.0"
+    },
+    {
+      "author": "Mellors",
+      "category": "Utilities",
+      "description": "Pick a kind of measurement and type a number to see it in every unit at once. Eight kinds, no internet needed.",
+      "developerOnly": false,
+      "entry": "main.mlx",
+      "icon": {
+        "colors": [
+          "#5AC8FA",
+          "#0A84FF"
+        ],
+        "file": "",
+        "symbol": "arrow.left.arrow.right"
+      },
+      "id": "mellors.converter",
+      "name": "Unit Converter",
+      "opens": [],
+      "path": "apps/mellors.converter-1.0.0.mgapp",
+      "permissions": [],
+      "sha256": "b43ead1fb802840c74847d8d5e126ea6df4fa2494ebb4c79a07e6b1730b8e48f",
+      "size": 3885,
+      "summary": "Length, weight, temperature and more.",
+      "version": "1.0.0"
+    },
+    {
+      "author": "Mellors",
+      "category": "Developer",
+      "description": "Turn text into Base64 or web address form and back, make its SHA-256 fingerprint, and count its letters, words and lines. Nothing leaves your phone.",
+      "developerOnly": false,
+      "entry": "main.mlx",
+      "icon": {
+        "colors": [
+          "#7DD3A8",
+          "#1D7F55"
+        ],
+        "file": "",
+        "symbol": "lock.doc.fill"
+      },
+      "id": "mellors.encoder",
+      "name": "Encoder",
+      "opens": [],
+      "path": "apps/mellors.encoder-1.0.0.mgapp",
+      "permissions": [
+        "system.clipboard"
+      ],
+      "sha256": "7bcfb653458791d1a339017f3405ef267edbb073de7d0ed2c101985489e0fcae",
+      "size": 3967,
+      "summary": "Base64, web addresses, hashes and text facts.",
+      "version": "1.0.0"
+    },
+    {
+      "author": "Mellors",
+      "category": "Productivity",
+      "description": "Type an amount, tap a category, done. Shows this month against your budget and what you spend most on.",
+      "developerOnly": false,
+      "entry": "main.mlx",
+      "icon": {
+        "colors": [
+          "#5BD6A2",
+          "#0E7C5B"
+        ],
+        "file": "",
+        "symbol": "creditcard.fill"
+      },
+      "id": "mellors.expenses",
+      "name": "Expenses",
+      "opens": [],
+      "path": "apps/mellors.expenses-1.0.0.mgapp",
+      "permissions": [],
+      "sha256": "6d91a267661b4c0471664d748b517e24c139aabd797e7b742f019b3eb874e173",
+      "size": 5750,
+      "summary": "See where your money goes.",
+      "version": "1.0.0"
+    },
+    {
+      "author": "Mellors",
+      "category": "Education",
+      "description": "Make decks or start with the ones included. Cards you miss come back sooner, and cards you know well come back later.",
+      "developerOnly": false,
+      "entry": "main.mlx",
+      "icon": {
+        "colors": [
+          "#BF5AF2",
+          "#5E2BB8"
+        ],
+        "file": "",
+        "symbol": "rectangle.stack.fill"
+      },
+      "id": "mellors.flashcards",
+      "name": "Flashcards",
+      "opens": [],
+      "path": "apps/mellors.flashcards-1.0.0.mgapp",
+      "permissions": [],
+      "sha256": "97dbe722bd53c53c55cb5a90c95d44f340a7ca4a624664dd1741b8e3bd2b797b",
+      "size": 6408,
+      "summary": "Learn anything, a card at a time.",
+      "version": "1.0.0"
+    },
+    {
+      "author": "Mellors",
+      "category": "Productivity",
+      "description": "Tick off each habit every day, see the last week at a glance and keep your streak alive. Forgot a day? Tap it to fill it in.",
+      "developerOnly": false,
+      "entry": "main.mlx",
+      "icon": {
+        "colors": [
+          "#FF9F0A",
+          "#E0490B"
+        ],
+        "file": "",
+        "symbol": "flame.fill"
+      },
+      "id": "mellors.habits",
+      "name": "Habits",
+      "opens": [],
+      "path": "apps/mellors.habits-1.0.0.mgapp",
+      "permissions": [],
+      "sha256": "91158f14a5ae0052bc7542a2f19a1077cd8048a215834d403c003553cf8d94ce",
+      "size": 5297,
+      "summary": "Build good habits one day at a time.",
+      "version": "1.0.0"
+    },
+    {
+      "author": "Mellors",
+      "category": "Utilities",
+      "description": "For workouts and focus. Pick a plan or set your own work, rest and rounds. It taps and speaks at each change.",
+      "developerOnly": false,
+      "entry": "main.mlx",
+      "icon": {
+        "colors": [
+          "#FF6482",
+          "#B3123F"
+        ],
+        "file": "",
+        "symbol": "stopwatch.fill"
+      },
+      "id": "mellors.intervals",
+      "name": "Interval Timer",
+      "opens": [],
+      "path": "apps/mellors.intervals-1.0.0.mgapp",
+      "permissions": [],
+      "sha256": "cbb4c90413f0a58f28e8383d1e77799a23c4c181eba2249784ad3c007d802f18",
+      "size": 4710,
+      "summary": "Work, rest, repeat.",
+      "version": "1.0.0"
+    },
+    {
+      "author": "Mellors",
+      "category": "Developer",
+      "description": "Paste or type JSON to check it. Format it, shrink it, or browse it level by level and copy any value or its path.",
+      "developerOnly": false,
+      "entry": "main.mlx",
+      "icon": {
+        "colors": [
+          "#34C8A3",
+          "#0B7A63"
+        ],
+        "file": "",
+        "symbol": "curlybraces.square.fill"
+      },
+      "id": "mellors.jsontool",
+      "name": "JSON Tool",
+      "opens": [],
+      "path": "apps/mellors.jsontool-1.0.0.mgapp",
+      "permissions": [
+        "system.clipboard"
+      ],
+      "sha256": "f374f16d5845d54988b0f3763c0e60e1bb2154efd9be186b8f853d328f433686",
+      "size": 4349,
+      "summary": "Check, tidy and explore JSON.",
+      "version": "1.0.0"
+    },
+    {
+      "author": "Mellors",
+      "category": "Games",
+      "description": "Turn over two cards at a time and remember what you saw. Three sizes, with your best result for each.",
+      "developerOnly": false,
+      "entry": "main.mlx",
+      "icon": {
+        "colors": [
+          "#FF8FD8",
+          "#8E44EC"
+        ],
+        "file": "",
+        "symbol": "brain.head.profile"
+      },
+      "id": "mellors.memory",
+      "name": "Memory Match",
+      "opens": [],
+      "path": "apps/mellors.memory-1.0.0.mgapp",
+      "permissions": [],
+      "sha256": "a13b95e6b184aec908ec946b95e4c006c49439b930e2a5177e23760fb61b296a",
+      "size": 3468,
+      "summary": "Find the pairs in as few tries as you can.",
       "version": "1.0.0"
     },
     {
@@ -54,6 +351,30 @@
     },
     {
       "author": "Mellors",
+      "category": "Games",
+      "description": "Tap to dig, or switch to flags to mark mines. The first tap is always safe. Three sizes, with your best time for each.",
+      "developerOnly": false,
+      "entry": "main.mlx",
+      "icon": {
+        "colors": [
+          "#5E8BFF",
+          "#23439B"
+        ],
+        "file": "",
+        "symbol": "flag.fill"
+      },
+      "id": "mellors.minesweeper",
+      "name": "Minesweeper",
+      "opens": [],
+      "path": "apps/mellors.minesweeper-1.0.0.mgapp",
+      "permissions": [],
+      "sha256": "24a54169fdb75a77b6166eaabbe7ad5f75f938245d634b7c0154065616226646",
+      "size": 6212,
+      "summary": "Clear the field without setting off a mine.",
+      "version": "1.0.0"
+    },
+    {
+      "author": "Mellors",
       "category": "Creativity",
       "description": "Pick a color and a brush and draw. Your picture is kept until you clear it.",
       "developerOnly": false,
@@ -74,6 +395,60 @@
       "sha256": "1412e44d6ebd3548df36b060ec13026882cc3e8146360063ee3a700c8f8997a0",
       "size": 2497,
       "summary": "Draw with your finger.",
+      "version": "1.0.0"
+    },
+    {
+      "author": "Mellors",
+      "category": "Utilities",
+      "description": "Makes random passwords or easy-to-type phrases and shows how long they would take to guess. Nothing is saved or sent anywhere.",
+      "developerOnly": false,
+      "entry": "main.mlx",
+      "icon": {
+        "colors": [
+          "#FFD60A",
+          "#C77700"
+        ],
+        "file": "",
+        "symbol": "key.fill"
+      },
+      "id": "mellors.passwords",
+      "name": "Password Maker",
+      "opens": [],
+      "path": "apps/mellors.passwords-1.0.0.mgapp",
+      "permissions": [
+        "system.clipboard"
+      ],
+      "sha256": "1c9f5ab0205712282ba8443c18cbe6733a93c51ec3a301627e32a89d14e2c057",
+      "size": 4613,
+      "summary": "Strong passwords you can trust.",
+      "version": "1.0.0"
+    },
+    {
+      "author": "Mellors",
+      "category": "Management",
+      "description": "Make a Grid OS device management profile without typing: start from a ready-made one, choose what to block, lock any setting, and set a removal code. See in plain words what it will do, then save it as a JSON file for Settings, send it to iOS or copy it.",
+      "developerOnly": false,
+      "entry": "main.mlx",
+      "icon": {
+        "colors": [
+          "#7A8CFF",
+          "#2F3FA8"
+        ],
+        "file": "",
+        "symbol": "building.2.fill"
+      },
+      "id": "mellors.profilemaker",
+      "name": "Profile Maker",
+      "opens": [],
+      "path": "apps/mellors.profilemaker-1.0.0.mgapp",
+      "permissions": [
+        "fs.write",
+        "fs.read",
+        "system.clipboard"
+      ],
+      "sha256": "042e4ca7f3f1425a67e0948fc2e336fb28f9afe5d851a143548352b4a28d1f29",
+      "size": 17216,
+      "summary": "Build a management profile by tapping.",
       "version": "1.0.0"
     },
     {
@@ -104,6 +479,32 @@
     },
     {
       "author": "Mellors",
+      "category": "Developer",
+      "description": "Type a pattern and some text to see each match and its groups as you go. Includes ready-made patterns and a short reference.",
+      "developerOnly": false,
+      "entry": "main.mlx",
+      "icon": {
+        "colors": [
+          "#9B8CFF",
+          "#4B3BC4"
+        ],
+        "file": "",
+        "symbol": "text.magnifyingglass"
+      },
+      "id": "mellors.regex",
+      "name": "Regex Tester",
+      "opens": [],
+      "path": "apps/mellors.regex-1.0.0.mgapp",
+      "permissions": [
+        "system.clipboard"
+      ],
+      "sha256": "21c1a0986d49a682fb36506ca004a0d155cf5e2db801e825c88d332184340ec8",
+      "size": 3873,
+      "summary": "Try patterns and see every match.",
+      "version": "1.0.0"
+    },
+    {
+      "author": "Mellors",
       "category": "Games",
       "description": "The classic. Swipe on the board to turn. The snake speeds up as it grows.",
       "developerOnly": false,
@@ -124,6 +525,80 @@
       "sha256": "ca823a5787e48add2a72c92bbc0323b3d85de233e90acfdaa9fea5c693facaaa",
       "size": 3396,
       "summary": "Swipe to steer. Eat. Do not bite yourself.",
+      "version": "1.0.0"
+    },
+    {
+      "author": "Mellors",
+      "category": "Productivity",
+      "description": "Keep lists of things to do, set how important they are and when they are due, and get a reminder on the day.",
+      "developerOnly": false,
+      "entry": "main.mlx",
+      "icon": {
+        "colors": [
+          "#34C759",
+          "#118C4F"
+        ],
+        "file": "",
+        "symbol": "checklist"
+      },
+      "id": "mellors.tasks",
+      "name": "Tasks",
+      "opens": [],
+      "path": "apps/mellors.tasks-1.0.0.mgapp",
+      "permissions": [
+        "notifications.post"
+      ],
+      "sha256": "2e8f5022f4a6db1face4734373711d5a1742a8a336411fedd49c712c4ea86fca",
+      "size": 5383,
+      "summary": "To-dos with priorities, dates and reminders.",
+      "version": "1.0.0"
+    },
+    {
+      "author": "Mellors",
+      "category": "Games",
+      "description": "Play a friend on one phone, an easy computer, or a hard one that cannot be beaten. Can you hold it to a draw?",
+      "developerOnly": false,
+      "entry": "main.mlx",
+      "icon": {
+        "colors": [
+          "#64D2FF",
+          "#0A5FB4"
+        ],
+        "file": "",
+        "symbol": "number"
+      },
+      "id": "mellors.tictactoe",
+      "name": "Tic Tac Toe",
+      "opens": [],
+      "path": "apps/mellors.tictactoe-1.0.0.mgapp",
+      "permissions": [],
+      "sha256": "2f74e044baba9044875a41732259be591ef0d463b5a27f4f18c77354cb070e8f",
+      "size": 4379,
+      "summary": "Against a friend, or a computer that never slips.",
+      "version": "1.0.0"
+    },
+    {
+      "author": "Mellors",
+      "category": "Games",
+      "description": "Swipe to slide every tile. Two of the same number join into one. Your game is kept when you leave, and you can take back one move.",
+      "developerOnly": false,
+      "entry": "main.mlx",
+      "icon": {
+        "colors": [
+          "#EDC22E",
+          "#F2814B"
+        ],
+        "file": "",
+        "symbol": "square.grid.2x2.fill"
+      },
+      "id": "mellors.tiles",
+      "name": "2048",
+      "opens": [],
+      "path": "apps/mellors.tiles-1.0.0.mgapp",
+      "permissions": [],
+      "sha256": "7f3e5b15ed053f651ef38cf751a2c1cd932c7570741e8ffc05198595cc3f5f11",
+      "size": 5308,
+      "summary": "Slide tiles, join pairs, reach 2048.",
       "version": "1.0.0"
     },
     {

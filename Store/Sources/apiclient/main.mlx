@@ -1,0 +1,82 @@
+use system, files, http, popups, ui
+
+let methods = ["GET", "POST", "PUT", "PATCH", "DELETE"]
+let common = ["Accept: application/json", "Content-Type: application/json", "Authorization: Bearer "]
+var saved = files.exists("requests.json") ? json.parse(files.read("requests.json")) : []
+var request = {method: "GET", url: "https://api.github.com/zen", headers: [], body: ""}
+var busy = false
+
+fn keep() { files.write("requests.json", json.stringify(saved)) }
+fn copy(t) { try { system.copy(t); popups.toast("Copied") } catch e { popups.alert("Cannot copy", e.message) } }
+fn tidy(t) { try { return json.stringify(json.parse(t), true) } catch { return t } }
+fn tint(status) => status < 300 ? "green" : status < 400 ? "blue" : status < 500 ? "orange" : "red"
+
+fn send() {
+    if busy { return }
+    let url = request.url.trim()
+    if !url.startsWith("http") { popups.alert("Check the address", "It should start with https://"); return }
+    let headers = {}
+    for h in request.headers { headers[h.name] = h.value }
+    let options = {method: request.method, headers}
+    if request.method != "GET" && request.body { options.body = request.body }
+    let sent = json.parse(json.stringify(request))
+    saved = [sent].concat(saved.filter(fn(r) => r.url != sent.url || r.method != sent.method)).slice(0, 40)
+    keep()
+    busy = true
+    let began = time.now()
+    http.fetch(url, options, fn(reply, problem) {
+        busy = false
+        if problem != null { popups.alert("No answer", problem); return }
+        answer(reply, time.now() - began)
+    })
+}
+fn answer(reply, ms) {
+    var tab = "body"
+    let body = tidy(reply.body)
+    ui.push(view() {
+        ui.screen("Answer", scroll: false, actions: [{symbol: "doc.on.doc", title: "Copy", action: fn() { copy(body) }}]) {
+            ui.row(padding: 14, gap: 12) {
+                ui.text(reply.status, size: 26, weight: "bold", color: tint(reply.status))
+                ui.text("${ms} ms, ${(reply.body.length / 1024).round(1)} KB", color: "muted", size: 14)
+                ui.spacer()
+                ui.picker(tab, [{value: "body", label: "Body"}, {value: "headers", label: "Headers"}], fn(v) { tab = v })
+            }
+            if tab == "body" { ui.code(body.slice(0, 100000), plain: true, readonly: true, grow: true) } else {
+                ui.scroll(grow: true) { ui.column(padding: 14, gap: 10) { for name, v in reply.headers { ui.text("${name}: ${v}", key: name, mono: true, size: 13, select: true) } } }
+            }
+        }
+    })
+}
+fn addHeader() {
+    let i = popups.choose("Add a header", common.map(fn(c) => c.trim()).concat(["Another…"]))
+    if i == null { return }
+    let line = i < common.length && i != 2 ? common[i] : popups.prompt("Header", "Write it as Name: value", i == 2 ? common[2] : "")
+    if !line || !line.contains(":") { return }
+    let at = line.indexOf(":")
+    request.headers.push({name: line.slice(0, at).trim(), value: line.slice(at + 1).trim()})
+}
+
+ui.run(view() {
+    ui.screen("API Client", large: true) {
+        ui.picker(request.method, methods, fn(v) { request.method = v }, style: "segments")
+        ui.input(request.url, fn(v) { request.url = v }, placeholder: "https://", keyboard: "url", mono: true, size: 14, onSubmit: send)
+        ui.section("Headers") {
+            for i, h in request.headers { ui.item(h.name, key: "${i}${h.name}", subtitle: h.value) { ui.button("", fn() { request.headers.removeAt(i) }, symbol: "minus.circle.fill", kind: "plain", color: "red") } }
+            ui.item("Add header", addHeader, symbol: "plus", color: "blue")
+        }
+        if request.method != "GET" {
+            ui.section("Body") { ui.code(request.body, fn(v) { request.body = v }, plain: true, height: 160) }
+        }
+        ui.row(gap: 12) {
+            ui.button(busy ? "Sending…" : "Send", send, disabled: busy, symbol: "paperplane.fill")
+            if busy { ui.spinner() }
+        }
+        if saved.length > 0 {
+            ui.section("Recent", footer: "Hold one to remove it.") {
+                for i, r in saved {
+                    ui.item(r.url.replace("https://", ""), fn() { request = json.parse(json.stringify(r)) }, key: r.method + r.url, subtitle: r.method, menu: [{title: "Remove", symbol: "trash", danger: true, action: fn() { saved.removeAt(i); keep() }}])
+                }
+            }
+        }
+    }
+})

@@ -51,8 +51,8 @@
         "fs.read",
         "system.clipboard"
       ],
-      "sha256": "41434106774a1412e0406dda417aae42534e2b942da897985ef83682f6ca6194",
-      "size": 121688,
+      "sha256": "234b8544fb94380a5b64dd26c90a480b248536fd13850dfed34066057bd00a1f",
+      "size": 121701,
       "summary": "Build real apps by stacking blocks.",
       "version": "1.0.0"
     },

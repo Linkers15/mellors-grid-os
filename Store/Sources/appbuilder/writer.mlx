@@ -433,7 +433,7 @@ let helpers = [
     ["deeper", "// Stops actions that run each other without end.\nvar level = 0\nfn deeper() {\n    level += 1\n    if level > 50 { rounds = 1000000 }\n    round()\n}", "deeper()"],
     ["more", "var rounds = 0\nvar since = 0\nvar shown = 0\nvar waited = 0\nfn more(limit) {\n    rounds += 1\n    if rounds > 20 && time.now() - since > 2000 { rounds = 1000000 }\n    return rounds <= limit\n}\nfn fresh() {\n    if inside > 0 { return }\n    rounds = 0; shown = 0; waited = 0; since = time.now()\n}\nfn asked() { if rounds < 100 { since = time.now() } }", "more("],
     ["fetch", "fn fetch(address, options, reply) { during(fn() => http.fetch(address, options, reply)) }"],
-    ["during", "// Some answers come at once, for example when an address is wrong. They count as part of what is already going on.\nvar inside = 0\nfn during(action) { inside += 1; try { return action() } finally { inside -= 1 } }", "inside"],
+    ["during", "// Some answers come at once, for example when an address is wrong. They count as part of what is already going on.\nvar inside = 0\nfn during(action) { inside += 1; try { return action() } finally { inside -= 1 } }", "inside", "during("],
     ["drawing", "// Screens are drawn in the middle of steps too. The count of the steps goes on afterwards.\nfn drawing() {\n    let before = [rounds, since]\n    rounds = 0\n    shown = 0\n    since = time.now()\n    return before\n}\nfn drawn(before) { rounds = before[0]; since = before[1] }", "drawing()"],
     ["stuck", "// A timer whose steps never end is stopped, or it would keep the app busy for good.\nfn stuck() => rounds > 999999 && !more(0)"],
     ["shows", "// Limits how much one screen or drawing holds.\nfn shows(limit) { shown += 1; return shown <= limit && more(300000) }"],
@@ -472,7 +472,7 @@ fn build() {
     let extra = "extra" in skip || !project.extra?.trim() ? "" : project.extra.trim() + "\n"
     var body = [top.length > 0 ? top.join("\n") + "\n" : "", extra, ...actions, ...pieces, ...project.screens.map(screen), begins.length > 0 ? begins.join("\n") + "\n" : "", "ui.run(view() { ${names[project.screens[0].id]}(null) })\n"].filter(fn(t) => t != "").join("\n")
     // A new tap starts the count of rounds again, in programs that repeat anything.
-    let counts = body.contains("round()") || body.contains("deeper()") || body.contains("more(") || body.contains("stuck()") || body.contains("startTimer(")
+    let counts = ["round()", "deeper()", "more(", "shows(", "stuck()", "startTimer("].some(fn(t) => body.contains(t))
     // Marked lines start the count of repeats again. Text cannot hold the character that marks them.
     body = body.split("\n").filter(fn(l) => counts || !marked(l)).map(fn(l) => marked(l) ? l.slice(1) : l).join("\n")
 
@@ -483,7 +483,7 @@ fn build() {
     let chosen = []
     while more {
         more = false
-        for h in helpers { if !(h[0] in chosen) && all.contains(h[2] ?? h[0] + "(") { chosen.push(h[0]); all += h[1]; more = true } }
+        for h in helpers { if !(h[0] in chosen) && (h.length > 2 ? h.slice(2) : [h[0] + "("]).some(fn(t) => all.contains(t)) { chosen.push(h[0]); all += h[1]; more = true } }
     }
     for h in helpers { if h[0] in chosen { tail += h[1] + "\n" } }
     let used = ["ui", "popups", "system", "files", "http", "gfx", "web", "camera", "photos", "mic", "notifications", "home", "apps", "settings", "installer", "fs", "messages", "contacts", "mdm"].filter(fn(a) => all.test("(?<![\\w.\"])" + a + "\\."))

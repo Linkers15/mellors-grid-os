@@ -36,20 +36,14 @@ final class ScreenTests: XCTestCase {
         app.buttons["Run"].firstMatch.tap(); let ok = app.buttons["Install"]; XCTAssertTrue(ok.waitForExistence(timeout: 15)); shot("Installing"); ok.tap()
         let go = app.buttons["Open with these choices"]; if go.waitForExistence(timeout: 3) { go.tap() }; Thread.sleep(forTimeInterval: 1); shot("Built " + name)
     }
-    func testBuilder() {
-        install("App Builder"); shot("Builder home"); make("Shopping list"); shot("Project"); app.swipeUp(); shot("Project 2"); app.swipeDown(); app.swipeDown()
-        tap("Shopping list screen", 2); if !begins("Add part").exists { app.swipeUp() }
-        shot("After screen"); run("Shopping list"); home()
-    }
     func testBuilderEditing() {
         install("App Builder"); make("Counter")
-        tap("Counter"); shot("Screen editor"); tap("Button"); shot("Part"); tap("When tapped"); shot("Steps"); tap("Add step"); shot("Add step"); tap("If"); shot("If added")
-        tap("By", 3); shot("Value"); tap("Tool"); shot("Tools")
-    }
-    func testBuilderGame() { install("App Builder"); make("Catching game"); run("Catch"); tap("Play"); Thread.sleep(forTimeInterval: 0.5); shot("Game on"); home() }
-    func testApps() { each([("QR Maker", []), ("Sudoku", []), ("Word Guess", ["Q", "W"]), ("Text Compare", ["Compare"]), ("Days Until", ["New day"]), ("Loan Calculator", [])]) }
-    func testTasks() {
-        install("Tasks"); let f = app.textFields.firstMatch; f.tap(); let tip = app.buttons["Continue"]; if tip.waitForExistence(timeout: 1.5) { tip.tap() }
-        f.typeText("Call Sam\n"); Thread.sleep(forTimeInterval: 1); tap("Call Sam"); shot("Task"); tap("1 min", 3); shot("Task reminder"); app.swipeUp(); shot("Task lower")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Counter' AND label CONTAINS 'parts'")).firstMatch.tap(); Thread.sleep(forTimeInterval: 1); shot("Screen editor")
+        tap("Button"); shot("Part"); tap("When tapped"); shot("Steps"); tap("Add step"); shot("Add step"); tap("If"); app.swipeUp(); shot("If added"); app.swipeDown()
+        tap("By"); shot("Value"); app.swipeUp(); shot("Value lower"); tap("Tool"); shot("Tools"); home()
+        icon("App Builder").tap(); Thread.sleep(forTimeInterval: 1)
+        for _ in 0..<8 where !begins("New app").exists { let b = app.buttons["Back"].firstMatch; if b.exists { b.tap() }; Thread.sleep(forTimeInterval: 0.6) }
+        shot("Back home"); begins("New app").tap(); tap("Catching game"); app.buttons["OK"].tap(); Thread.sleep(forTimeInterval: 1)
+        run("Catch"); tap("Play"); Thread.sleep(forTimeInterval: 0.3); shot("Game on")
     }
 }

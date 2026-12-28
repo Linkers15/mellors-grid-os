@@ -65,11 +65,10 @@ view Badge(a, size) {
 view Row(a) {
     ui.row(key: a.id, gap: 12, padding: 12, onTap: fn() { ui.push(view() { Page(a) }) }) {
         Badge(a, 50)
-        ui.column(gap: 2) {
+        ui.column(gap: 2, width: "fill") {
             ui.text(a.name, weight: "semibold")
             ui.text(a.summary, size: 13, color: "muted", lines: 2)
         }
-        ui.spacer()
         Action(a)
     }
 }

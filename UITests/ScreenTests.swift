@@ -63,7 +63,8 @@ final class ScreenTests: XCTestCase {
         icon("Terminal").tap()
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Type help'")).firstMatch.waitForExistence(timeout: 10))
         app.typeText("ps\n")
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Home Screen'")).firstMatch.waitForExistence(timeout: 5), "ps did not run")
+        let listed = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Home Screen'")).firstMatch.waitForExistence(timeout: 5)
         shot("Terminal")
+        XCTAssertTrue(listed, "ps did not run. On screen: \(app.staticTexts.allElementsBoundByIndex.map(\.label)) typed: \(app.textFields.allElementsBoundByIndex.map { "\($0.value ?? "")" })")
     }
 }

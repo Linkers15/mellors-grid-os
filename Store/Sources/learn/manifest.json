@@ -1,0 +1,19 @@
+{
+  "id": "mellors.learn",
+  "name": "Learn Mellorix",
+  "version": "1.0.0",
+  "author": "Mellors",
+  "summary": "Make your first app, step by step.",
+  "category": "Education",
+  "description": "A beginner's guide to writing apps for Grid OS. Twelve short lessons, each with a whole program to copy into the Mellorix IDE and something to try. No experience needed.",
+  "icon": {
+    "symbol": "graduationcap.fill",
+    "colors": [
+      "#FF9A3C",
+      "#5E5CE6"
+    ]
+  },
+  "permissions": [
+    "system.clipboard"
+  ]
+}

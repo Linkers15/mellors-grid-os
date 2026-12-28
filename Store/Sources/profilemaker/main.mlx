@@ -4,7 +4,7 @@ use system, settings, files, fs, mdm, popups, ui
 let schema = settings.schema()
 let builtIn = {"Browser": "grid.browser", "Camera": "grid.camera", "Photos": "grid.photos", "Files": "grid.files", "GridStore": "grid.store", "Clock": "grid.clock", "Notes": "grid.notes", "Terminal": "grid.terminal", "Mellorix IDE": "grid.ide"}
 let store = {"2048": "mellors.tiles", "API Client": "mellors.apiclient", "Blocks": "mellors.blocks", "Breakout": "mellors.breakout", "Calculator": "mellors.calculator", "Color Lab": "mellors.colorlab", "Encoder": "mellors.encoder", "Expenses": "mellors.expenses", "Flashcards": "mellors.flashcards", "Habits": "mellors.habits",
-    "Interval Timer": "mellors.intervals", "JSON Tool": "mellors.jsontool", "Memory Match": "mellors.memory", "Messenger": "mellors.messenger", "Minesweeper": "mellors.minesweeper", "Paint": "mellors.paint", "Password Maker": "mellors.passwords", "Profile Maker": "mellors.profilemaker", "Recorder": "mellors.recorder", "Regex Tester": "mellors.regex",
+    "Interval Timer": "mellors.intervals", "JSON Tool": "mellors.jsontool", "Learn Mellorix": "mellors.learn", "Memory Match": "mellors.memory", "Messenger": "mellors.messenger", "Minesweeper": "mellors.minesweeper", "Paint": "mellors.paint", "Password Maker": "mellors.passwords", "Profile Maker": "mellors.profilemaker", "Recorder": "mellors.recorder", "Regex Tester": "mellors.regex",
     "Snake": "mellors.snake", "Tasks": "mellors.tasks", "Tic Tac Toe": "mellors.tictactoe", "Unit Converter": "mellors.converter", "Weather": "mellors.weather"}
 let games = ["mellors.tiles", "mellors.blocks", "mellors.breakout", "mellors.memory", "mellors.minesweeper", "mellors.snake", "mellors.tictactoe"]
 let sites = {

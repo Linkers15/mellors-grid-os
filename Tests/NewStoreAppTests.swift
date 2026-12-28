@@ -154,6 +154,22 @@ final class NewStoreAppTests: XCTestCase {
         XCTAssertEqual(try inside("intervals", "plan = [10, 5, 3]\nprint(length())\nstart()\nprint(stages.map(fn(s) => s.name).join(\",\"))\nends = time.now() - 11000\ntick()\nprint(stages[at].name)"), ["40", "Get ready,Work,Rest,Work,Rest,Work", "Rest"])
     }
 
+    func testBeginnersGuide() throws {
+        let guide = try String(contentsOfFile: repo + "/Store/Sources/learn/guide.md", encoding: .utf8)
+        let programs = guide.components(separatedBy: "```").enumerated().filter { $0.offset % 2 == 1 }.map { String($0.element.dropFirst("mellorix\n".count)) }
+        XCTAssertEqual(programs.count, 10)
+        for (i, p) in programs.enumerated() {
+            XCTAssertEqual(try ProgramTest.run(p, name: "lesson program \(i + 1)"), [])
+            // Lessons are pasted with the IDE button, which must not change working code.
+            XCTAssertEqual(Repair.fix(Repair.extract(p)).changes, [])
+        }
+        let l = try open("learn")
+        XCTAssertTrue(l.has("0 of 12"))
+        l.tap("Your first app"); XCTAssertTrue(l.has("use ui")); g.h.deviceReplies["clipboard.set"] = { a in XCTAssertEqual(a["text"], .str(programs[0].trimmingCharacters(in: .whitespacesAndNewlines))); return .null }
+        l.tap("Copy program"); l.tap("Done, next lesson"); XCTAssertEqual(l.tree.text("title"), "Remember things"); XCTAssertEqual(l.depth, 2)
+        l.back(); XCTAssertTrue(l.has("1 of 12"))
+    }
+
     func testProfileMakerFromTapsToAppliedProfile() throws {
         let m = try open("profilemaker")
         func toggle(_ t: String, _ on: Bool = true, line: UInt = #line) { m.change("toggle", .bool(on), near: t, line: line) }

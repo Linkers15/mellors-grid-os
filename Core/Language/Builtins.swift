@@ -55,6 +55,8 @@ enum Builtins {
     }
 
     static func method(_ recv: Value, _ name: String, _ a: Args, _ vm: VM) throws -> Value? {
+        if name == "toJSON", recv.typeName != "node" { return .str(try recv.json().encoded()) }
+        if name == "toString" { return .str(recv.display()) }
         if name == "isEmpty" {
             switch recv {
             case .str(let s): return .bool(s.isEmpty)

@@ -62,6 +62,9 @@ final class ScreenTests: XCTestCase {
         XCTAssertTrue(icon("Terminal").waitForExistence(timeout: 10))
         icon("Terminal").tap()
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Type help'")).firstMatch.waitForExistence(timeout: 10))
+        // A new simulator covers the keyboard with a tip about sliding to type.
+        let tip = app.buttons["Continue"]
+        if tip.waitForExistence(timeout: 3) { tip.tap() }
         app.typeText("ps\n")
         let listed = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Home Screen'")).firstMatch.waitForExistence(timeout: 5)
         shot("Terminal")

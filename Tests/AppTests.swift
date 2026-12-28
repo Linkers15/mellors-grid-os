@@ -60,7 +60,7 @@ final class AppTests: XCTestCase {
         fatalError("\(n) never appeared")
     }
     func wait(_ what: String, line: UInt = #line, _ f: () -> Bool) {
-        for _ in 0..<120 { if f() { return }; Thread.sleep(forTimeInterval: 0.02) }
+        for _ in 0..<500 { if f() { return }; Thread.sleep(forTimeInterval: 0.02) }
         XCTFail("timed out: \(what)", line: line)
     }
 

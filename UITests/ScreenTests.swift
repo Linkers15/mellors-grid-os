@@ -36,10 +36,11 @@ final class ScreenTests: XCTestCase {
         app.buttons["Run"].firstMatch.tap(); let ok = app.buttons["Install"]; XCTAssertTrue(ok.waitForExistence(timeout: 15)); shot("Installing"); ok.tap()
         let go = app.buttons["Open with these choices"]; if go.waitForExistence(timeout: 3) { go.tap() }; Thread.sleep(forTimeInterval: 1); shot("Built " + name)
     }
+    func at(_ x: Double, _ y: Double) { app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)).tap(); Thread.sleep(forTimeInterval: 1) }
     func testBuilderEditing() {
         install("App Builder"); make("Counter")
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Counter' AND label CONTAINS 'parts'")).firstMatch.tap(); Thread.sleep(forTimeInterval: 1); shot("Screen editor")
-        tap("Button"); shot("Part"); tap("When tapped"); shot("Steps"); tap("Add step"); shot("Add step"); tap("If"); app.swipeUp(); shot("If added"); app.swipeDown()
+shot("Project"); at(0.4, 0.305); Thread.sleep(forTimeInterval: 1); shot("Screen editor")
+        at(0.4, 0.62); shot("Part"); tap("When tapped", 3); shot("Steps"); tap("Add step"); shot("Add step"); tap("If"); app.swipeUp(); shot("If added"); app.swipeDown()
         tap("By"); shot("Value"); app.swipeUp(); shot("Value lower"); tap("Tool"); shot("Tools"); home()
         icon("App Builder").tap(); Thread.sleep(forTimeInterval: 1)
         for _ in 0..<8 where !begins("New app").exists { let b = app.buttons["Back"].firstMatch; if b.exists { b.tap() }; Thread.sleep(forTimeInterval: 0.6) }

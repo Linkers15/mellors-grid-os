@@ -1,0 +1,177 @@
+use system, files, gfx, popups, ui
+
+// Version 1 to 10, error correction M: [check bytes per block, blocks, data bytes, more blocks, data bytes in those]
+let table = [[10, 1, 16, 0, 0], [16, 1, 28, 0, 0], [26, 1, 44, 0, 0], [18, 2, 32, 0, 0], [24, 2, 43, 0, 0], [16, 4, 27, 0, 0], [18, 4, 31, 0, 0], [22, 2, 38, 2, 39], [22, 3, 36, 2, 37], [26, 4, 43, 1, 44]]
+let marks = [[], [6, 18], [6, 22], [6, 26], [6, 30], [6, 34], [6, 22, 38], [6, 24, 42], [6, 26, 46], [6, 28, 50]]
+
+// Exclusive or, worked out four bits at a time from a small table.
+let small = (0..16).map(fn(a) => (0..16).map(fn(b) => [8, 4, 2, 1].map(fn(p) => math.floor(a / p) % 2 != math.floor(b / p) % 2 ? p : 0).sum()))
+fn xor(a, b) => small[math.floor(a / 16)][math.floor(b / 16)] * 16 + small[a % 16][b % 16]
+// Powers of 2 in the number field QR codes use.
+let powers = []
+let logs = {}
+var step = 1
+for i in 0..255 { powers.push(step); logs[str(step)] = i; step = step < 128 ? step * 2 : xor(step * 2 % 256, 29) }
+let log = (0..256).map(fn(i) => logs[str(i)] ?? 0)
+fn times(a, b) => a == 0 || b == 0 ? 0 : powers[(log[a] + log[b]) % 255]
+
+fn bits(n, count) => (0..count).map(fn(i) => math.floor(n / 2 ** (count - 1 - i)) % 2)
+fn unhex(h) => h.lower().chars().reduce(fn(sum, c) => sum * 16 + "0123456789abcdef".indexOf(c), 0)
+fn bytes(t) {
+    let list = []
+    let u = codec.url(t)
+    var i = 0
+    while i < u.length { if u[i] == "%" { list.push(unhex(u.slice(i + 1, i + 3))); i += 3 } else { list.push(u[i].code()); i += 1 } }
+    return list
+}
+fn checks(data, count) {
+    var g = [1]
+    for i in 0..count {
+        let next = (0..g.length + 1).map(fn(k) => 0)
+        for k, v in g { next[k] = xor(next[k], v); next[k + 1] = xor(next[k + 1], times(v, powers[i])) }
+        g = next
+    }
+    let rest = data.concat((0..count).map(fn(i) => 0))
+    for i in 0..data.length {
+        let lead = rest[i]
+        if lead != 0 { for k, v in g { rest[i + k] = xor(rest[i + k], times(v, lead)) } }
+    }
+    return rest.slice(data.length)
+}
+fn room(v) => table[v][1] * table[v][2] + table[v][3] * table[v][4]
+
+// Returns rows of true and false, or null if the text is too long.
+fn make(t) {
+    let data = bytes(t)
+    let v = [...0..10].find(fn(i) => data.length + (i < 9 ? 2 : 3) <= room(i))
+    if v == null { return null }
+    let stream = [0, 1, 0, 0].concat(bits(data.length, v < 9 ? 8 : 16))
+    for b in data { for x in bits(b, 8) { stream.push(x) } }
+    let total = room(v) * 8
+    for i in 0..math.min(4, total - stream.length) { stream.push(0) }
+    while stream.length % 8 != 0 { stream.push(0) }
+    let words = (0..stream.length / 8).map(fn(i) => stream.slice(i * 8, i * 8 + 8).reduce(fn(s, x) => s * 2 + x, 0))
+    var fill = 236
+    while words.length < room(v) { words.push(fill); fill = fill == 236 ? 17 : 236 }
+    let s = table[v]
+    let blocks = []
+    var at = 0
+    for i in 0..s[1] + s[3] { let n = i < s[1] ? s[2] : s[4]; blocks.push(words.slice(at, at + n)); at += n }
+    let extra = blocks.map(fn(b) => checks(b, s[0]))
+    let out = []
+    for i in 0..math.max(s[2], s[4]) { for b in blocks { if i < b.length { out.push(b[i]) } } }
+    for i in 0..s[0] { for e in extra { out.push(e[i]) } }
+    return paint(v, out.map(fn(w) => bits(w, 8)).flat())
+}
+fn paint(v, stream) {
+    let size = 21 + v * 4
+    let grid = (0..size).map(fn(i) => (0..size).map(fn(j) => null))
+    let put = fn(r, c, on) { if r >= 0 && c >= 0 && r < size && c < size { grid[r][c] = on } }
+    for corner in [[0, 0], [0, size - 7], [size - 7, 0]] {
+        for r in -1..=7 { for c in -1..=7 {
+            let edge = math.max(math.abs(r - 3), math.abs(c - 3))
+            put(corner[0] + r, corner[1] + c, edge != 2 && edge != 4)
+        } }
+    }
+    for r in marks[v] { for c in marks[v] {
+        if grid[r][c] == null { for y in -2..=2 { for x in -2..=2 { grid[r + y][c + x] = math.max(math.abs(y), math.abs(x)) != 1 } } }
+    } }
+    for i in 8..size - 8 { if grid[6][i] == null { grid[6][i] = i % 2 == 0 }; if grid[i][6] == null { grid[i][6] = i % 2 == 0 } }
+    grid[size - 8][8] = true
+    // Which cells hold the format and, for larger codes, the version.
+    let format = [...0..15].map(fn(i) => [i < 6 ? [i, 8] : i < 8 ? [i + 1, 8] : i == 8 ? [8, 7] : [8, 14 - i], i < 8 ? [8, size - 1 - i] : [size - 15 + i, 8]])
+    for f in format { grid[f[0][0]][f[0][1]] = false; grid[f[1][0]][f[1][1]] = false }
+    if v >= 6 {
+        var rest = (v + 1) * 4096
+        for i in [...0..6].reverse() { if math.floor(rest / 2 ** (i + 12)) % 2 == 1 { rest = xorBig(rest, 7973 * 2 ** i) } }
+        let info = bits((v + 1) * 4096 + rest, 18).reverse()
+        for i in 0..18 { let a = math.floor(i / 3); let b = size - 11 + i % 3; grid[a][b] = info[i] == 1; grid[b][a] = info[i] == 1 }
+    }
+    // Fill in the data, two columns at a time, going up and down from the right.
+    let free = []
+    var c = size - 1
+    var up = true
+    while c > 0 {
+        if c == 6 { c -= 1 }
+        for n in 0..size { let r = up ? size - 1 - n : n; for x in [c, c - 1] { if grid[r][x] == null { free.push([r, x]) } } }
+        up = !up
+        c -= 2
+    }
+    let rules = [fn(r, c) => (r + c) % 2 == 0, fn(r, c) => r % 2 == 0, fn(r, c) => c % 3 == 0, fn(r, c) => (r + c) % 3 == 0]
+    var best = null
+    var least = 999999
+    for m, rule in rules {
+        for i, cell in free { grid[cell[0]][cell[1]] = ((stream[i] ?? 0) == 1) != rule(cell[0], cell[1]) }
+        var worth = 0
+        // Large plain areas are harder to scan.
+        for r in 0..size - 1 { for k in 0..size - 1 { let on = grid[r][k]; if grid[r][k + 1] == on && grid[r + 1][k] == on && grid[r + 1][k + 1] == on { worth += 1 } } }
+        if worth < least { least = worth; best = m }
+    }
+    for i, cell in free { grid[cell[0]][cell[1]] = ((stream[i] ?? 0) == 1) != rules[best](cell[0], cell[1]) }
+    var rest = best * 1024
+    for i in [...0..5].reverse() { if math.floor(rest / 2 ** (i + 10)) % 2 == 1 { rest = xorBig(rest, 1335 * 2 ** i) } }
+    let code = bits(xorBig(best * 1024 + rest, 21522), 15).reverse()
+    for i, f in format { grid[f[0][0]][f[0][1]] = code[i] == 1; grid[f[1][0]][f[1][1]] = code[i] == 1 }
+    return grid
+}
+fn xorBig(a, b) => xor(math.floor(a / 65536), math.floor(b / 65536)) * 65536 + xor(math.floor(a / 256) % 256, math.floor(b / 256) % 256) * 256 + xor(a % 256, b % 256)
+
+// The app
+
+let kinds = ["Text", "Link", "Wi-Fi", "Email", "Phone"]
+var kind = "Link"
+var a = "https://github.com"
+var b = ""
+var secure = "WPA"
+var shown = ""
+var grid = null
+var waiting = null
+
+fn escape(t) => t.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace(":", "\\:")
+fn content() => match kind {
+    "Wi-Fi" => "WIFI:T:${secure};S:${escape(a)};P:${secure == "nopass" ? "" : escape(b)};;"
+    "Email" => "mailto:${a.trim()}" + (b ? "?subject=${codec.url(b)}" : "")
+    "Phone" => "tel:${a.trim()}"
+    _ => a
+}
+fn update() {
+    let t = a.trim() ? content() : ""
+    if t == shown { return }
+    shown = t
+    grid = t ? make(t) : null
+}
+// Waits until typing stops, because a large code takes a moment.
+fn later() { system.cancel(waiting); waiting = system.after(300, update) }
+update()
+
+ui.run(view() {
+    ui.screen("QR Maker") {
+        ui.picker(kind, kinds, fn(v) { kind = v; a = v == "Link" ? "https://" : ""; b = ""; update() }, style: "segments")
+        ui.card {
+            ui.input(a, fn(v) { a = v; later() }, placeholder: {"Text": "Any text", "Link": "https://", "Wi-Fi": "Network name", "Email": "name@example.com", "Phone": "+1 555 0100"}[kind], keyboard: {"Link": "url", "Email": "email"}[kind] ?? "text")
+            if kind == "Wi-Fi" {
+                ui.picker(secure, [{value: "WPA", label: "Password"}, {value: "nopass", label: "Open network"}], fn(v) { secure = v; update() }, style: "segments")
+                if secure == "WPA" { ui.input(b, fn(v) { b = v; later() }, placeholder: "Password", keyboard: "code") }
+            }
+            if kind == "Email" { ui.input(b, fn(v) { b = v; later() }, placeholder: "Subject, if you like") }
+        }
+        if grid != null {
+            let n = grid.length
+            ui.column(align: "center", width: "fill") {
+                gfx.canvas(330, 330, draw: fn(c) {
+                    gfx.rect(0, 0, 330, 330, "#FFFFFF", radius: 14)
+                    let cell = 330 / (n + 8)
+                    for y, row in grid {
+                        // Neighbours are drawn as one bar, so no thin lines show between them.
+                        var from = null
+                        for x in 0..=n {
+                            if x < n && row[x] { if from == null { from = x } } else if from != null { gfx.rect((from + 4) * cell, (y + 4) * cell, (x - from) * cell + 0.3, cell + 0.3, "#000000"); from = null }
+                        }
+                    }
+                })
+            }
+            ui.text("Point another phone's camera at it. Turn up your brightness if it does not scan.", size: 14, color: "muted", align: "center", width: "fill")
+            ui.button("Copy the text inside", fn() { try { system.copy(shown); popups.toast("Copied") } catch e { popups.alert("Cannot copy", e.message) } }, kind: "tinted", symbol: "doc.on.doc")
+        } else if a.trim() { ui.empty("exclamationmark.triangle", "Too long", "A code holds up to about 210 letters.") } else { ui.empty("qrcode", "Type something to see its code") }
+    }
+})

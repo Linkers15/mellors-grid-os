@@ -1,0 +1,155 @@
+// Ready-made projects, put together from the same blocks people use.
+import "catalog.mlx" as c
+
+fn step(kind, f = {}, more = {}) {
+    let s = c.newStep(kind)
+    for k, v in f { s.f[k] = v }
+    for k, v in more { s[k] = v }
+    return s
+}
+fn draw(kind, f) { let s = c.newDraw(kind); for k, v in f { s.f[k] = v }; return s }
+fn part(kind, f = {}, on = {}, parts = null, style = {}) {
+    let p = c.newPart(kind)
+    for k, v in f { p.f[k] = v }
+    for k, v in on { p.on[k] = v }
+    if parts != null { p.parts = parts }
+    p.style = style
+    return p
+}
+fn have(p, name, kind, start, keep = false) {
+    let v = c.newVariable(name, kind)
+    v.start = start
+    v.keep = keep
+    p.vars.push(v)
+    return v.id
+}
+fn action(p, name, steps) {
+    let a = {id: random.id(), name, params: [], steps}
+    p.actions.push(a)
+    return {t: "run", id: a.id, args: {}}
+}
+let v = c.variable
+let t = c.text
+let n = c.number
+
+fn counter() {
+    let p = c.newProject("Counter")
+    p.symbol = "plus"
+    let count = have(p, "count", "number", n(0), true)
+    p.screens[0].parts = [
+        part("text", {value: v(count)}, {}, null, {size: n(90), weight: "bold", align: "center", width: t("fill")}),
+        part("row", {gap: n(12)}, {}, [
+            part("button", {label: t("One less"), kind: "tinted"}, {tap: [step("change", {var: count, by: n(-1)}), step("haptic")]}, null, {width: t("fill")}),
+            part("button", {label: t("One more")}, {tap: [step("change", {var: count, by: n(1)}), step("haptic")]}, null, {width: t("fill")}),
+        ]),
+        part("button", {label: t("Start again"), kind: "plain"}, {tap: [step("confirm", {title: t("Set it back to 0?")}, {body: [step("set", {var: count, to: n(0)})]})]}),
+    ]
+    return p
+}
+fn shopping() {
+    let p = c.newProject("Shopping list")
+    p.symbol = "cart.fill"
+    p.colors = ["#34C759", "#0B7A3B"]
+    let items = have(p, "items", "list", c.listOf([]), true)
+    let typed = have(p, "typed", "text", t(""))
+    let add = action(p, "Add item", [
+        step("if", {test: c.check("filled", c.newTool("trim"))}, {body: [step("add", {list: v(items), item: c.group([["name", v(typed)], ["done", c.yes(false)]])}), step("set", {var: typed, to: t("")})]}),
+    ])
+    p.actions[0].steps[0].f.test.a.args[0] = v(typed)
+    let row = part("each", {list: v(items)})
+    let item = c.local(row.id)
+    row.parts = [part("item", {title: c.field(item, "name"), symbol: "cart.fill", value: c.tool("choose", [c.check("same", c.field(item, "done"), c.yes(true)), t("Got it"), t("")])}, {
+        tap: [step("put", {group: item, key: t("done"), to: c.check("different", c.field(item, "done"), c.yes(true))}), step("haptic")],
+        delete: [step("dropAt", {list: v(items), at: c.local(row.id + "n")})],
+    })]
+    p.screens[0].parts = [
+        part("row", {gap: n(8)}, {}, [part("input", {var: typed, placeholder: t("Add something")}, {submit: [step("run", {action: add})]}), part("button", {label: t("Add")}, {tap: [step("run", {action: add})]})]),
+        part("section", {title: c.join([c.tool("count", [v(items)]), t(" things")]), footer: t("Tap when you have it. Hold to delete.")}, {}, [row]),
+    ]
+    return p
+}
+fn tip() {
+    let p = c.newProject("Tip calculator")
+    p.symbol = "creditcard.fill"
+    p.colors = ["#FF9F0A", "#D9480F"]
+    let bill = have(p, "bill", "text", t(""))
+    let percent = have(p, "percent", "number", n(15), true)
+    let people = have(p, "people", "number", n(2))
+    let total = c.sum("+", v(bill), c.sum("/", c.sum("*", v(bill), v(percent)), n(100)))
+    let money = fn(x) => c.join([t("$"), c.tool("money", [x, n(2)])])
+    p.screens[0].parts = [
+        part("input", {var: bill, placeholder: t("Bill"), keyboard: "number"}, {}, null, {size: n(28)}),
+        part("text", {value: c.join([t("Tip: "), v(percent), t("%")])}),
+        part("slider", {var: percent, min: n(0), max: n(30), step: n(1)}),
+        part("text", {value: c.join([t("People: "), v(people)])}),
+        part("slider", {var: people, min: n(1), max: n(12), step: n(1)}),
+        part("card", {}, {}, [part("text", {value: c.join([t("Total "), money(total)])}, {}, null, {size: n(20)}), part("text", {value: c.join([t("Each pays "), money(c.sum("/", total, v(people)))])}, {}, null, {size: n(28), weight: "bold"})]),
+    ]
+    return p
+}
+fn quiz() {
+    let p = c.newProject("Quiz")
+    p.symbol = "questionmark.circle"
+    p.colors = ["#5E5CE6", "#2B2A8C"]
+    let ask = fn(q, right, a, b) => c.group([["question", t(q)], ["right", t(right)], ["choices", c.listOf([t(a), t(b), t(right)])]])
+    let questions = have(p, "questions", "list", c.listOf([ask("Which planet is the largest?", "Jupiter", "Earth", "Mars"), ask("How many legs has a spider?", "8", "6", "10"), ask("What is the capital of Japan?", "Tokyo", "Kyoto", "Osaka")]))
+    let at = have(p, "at", "number", n(1))
+    let score = have(p, "score", "number", n(0))
+    let now = c.tool("at", [v(questions), v(at)])
+    let row = part("each", {list: c.tool("sorted", [c.field(now, "choices")])})
+    row.parts = [part("button", {label: c.local(row.id), kind: "tinted"}, {tap: [
+        step("if", {test: c.check("same", c.local(row.id), c.field(now, "right"))}, {body: [step("change", {var: score, by: n(1)}), step("toast", {title: t("Right!")})], other: [step("toast", {title: c.join([t("It was "), c.field(now, "right")])})]}),
+        step("change", {var: at, by: n(1)}),
+    ]}, null, {width: t("fill")})]
+    let done = part("if", {test: c.check("more", v(at), c.tool("count", [v(questions)]))})
+    done.parts = [part("empty", {symbol: "trophy.fill", title: c.join([t("You got "), v(score), t(" right")])}), part("button", {label: t("Play again")}, {tap: [step("set", {var: at, to: n(1)}), step("set", {var: score, to: n(0)})]})]
+    done.other = [part("text", {value: c.field(now, "question")}, {}, null, {size: n(26), weight: "bold"}), row]
+    p.screens[0].parts = [done]
+    return p
+}
+fn weather() {
+    let p = c.newProject("Quick weather")
+    p.symbol = "sun.max.fill"
+    p.colors = ["#4FACFE", "#1B6DD1"]
+    let data = have(p, "answer", "group", c.group([]))
+    let busy = have(p, "busy", "yes or no", c.yes(false))
+    let now = c.field(v(data), "current")
+    let load = action(p, "Load", [step("set", {var: busy, to: c.yes(true)}), step("fetch", {url: t("https://api.open-meteo.com/v1/forecast?latitude=40.71&longitude=-74.01&current=temperature_2m,wind_speed_10m"), as: "JSON", var: data}, {body: [step("set", {var: busy, to: c.yes(false)})], other: [step("set", {var: busy, to: c.yes(false)}), step("alert", {title: t("No weather"), message: t("Check your internet connection.")})]})])
+    let show = part("if", {test: v(busy)})
+    show.parts = [part("spinner")]
+    show.other = [part("text", {value: c.join([c.field(now, "temperature_2m"), t("°C")])}, {}, null, {size: n(80), weight: "thin", align: "center", width: t("fill")}), part("text", {value: c.join([t("Wind "), c.field(now, "wind_speed_10m"), t(" km/h")])}, {}, null, {align: "center", width: t("fill"), color: "muted"})]
+    p.screens[0].title = t("New York")
+    p.screens[0].parts = [show, part("toolbar", {title: t("Refresh"), symbol: "arrow.clockwise"}, {tap: [step("run", {action: load})]})]
+    p.events.push({id: random.id(), kind: "start", value: n(1), steps: [step("run", {action: load})]})
+    return p
+}
+fn game() {
+    let p = c.newProject("Catch")
+    p.symbol = "gamecontroller.fill"
+    p.colors = ["#FF375F", "#8E1444"]
+    let x = have(p, "ball x", "number", n(160))
+    let y = have(p, "ball y", "number", n(0))
+    let paddle = have(p, "paddle", "number", n(160))
+    let score = have(p, "score", "number", n(0))
+    let best = have(p, "best", "number", n(0), true)
+    let playing = have(p, "playing", "yes or no", c.yes(false))
+    let canvas = part("canvas", {width: n(320), height: n(400)})
+    canvas.on.draw = [draw("rect", {x: n(0), y: n(0), width: n(320), height: n(400), color: "indigo", radius: n(16)}), draw("circle", {x: v(x), y: v(y), radius: n(12), color: "yellow"}), draw("rect", {x: c.sum("-", v(paddle), n(40)), y: n(375), width: n(80), height: n(12), color: "white", radius: n(6)})]
+    canvas.on.touch = [step("set", {var: paddle, to: c.field(c.local(canvas.id + "t"), "x")})]
+    let start = part("if", {test: c.check("not", v(playing))})
+    start.parts = [part("button", {label: t("Play")}, {tap: [step("set", {var: score, to: n(0)}), step("set", {var: y, to: n(0)}), step("set", {var: playing, to: c.yes(true)})]}, null, {width: t("fill")})]
+    p.screens[0].scroll = false
+    p.screens[0].parts = [part("column", {gap: n(14), align: "center"}, {}, [part("text", {value: c.join([t("Score "), v(score), t("   Best "), v(best)])}, {}, null, {size: n(20), weight: "bold"}), canvas, start], {padding: n(14), width: t("fill")})]
+    let id = random.id()
+    let fall = c.sum("*", c.sum("+", n(180), c.sum("*", v(score), n(20))), c.local(id))
+    let near = c.check("less", c.tool("abs", [c.sum("-", v(x), v(paddle))]), n(50))
+    p.events.push({id, kind: "frame", value: n(60), steps: [step("if", {test: v(playing)}, {body: [
+        step("change", {var: y, by: fall}),
+        step("if", {test: c.check("more", v(y), n(370))}, {body: [
+            step("if", {test: near}, {body: [step("change", {var: score, by: n(1)}), step("haptic"), step("set", {var: y, to: n(0)}), step("set", {var: x, to: c.tool("random", [n(20), n(300)])})],
+                other: [step("set", {var: playing, to: c.yes(false)}), step("set", {var: best, to: c.tool("larger", [v(best), v(score)])}), step("haptic", {style: "error"})]}),
+        ]}),
+    ]})]})
+    return p
+}
+let all = {"Counter": counter, "Shopping list": shopping, "Tip calculator": tip, "Quiz": quiz, "Weather": weather, "Catching game": game}

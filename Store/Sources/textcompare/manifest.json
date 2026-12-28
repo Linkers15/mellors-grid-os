@@ -1,0 +1,19 @@
+{
+  "id": "mellors.textcompare",
+  "name": "Text Compare",
+  "version": "1.0.0",
+  "author": "Mellors",
+  "summary": "See exactly what changed between two texts.",
+  "category": "Developer",
+  "description": "Paste two versions of a text or program to see which lines were added, removed or kept.",
+  "icon": {
+    "symbol": "arrow.left.arrow.right.square.fill",
+    "colors": [
+      "#5BC0BE",
+      "#1C5D73"
+    ]
+  },
+  "permissions": [
+    "system.clipboard"
+  ]
+}

@@ -1,0 +1,554 @@
+// Turns a project into Mellorix. Nothing here copies what a person typed into the program without quoting it, names
+// are made safe, and every value is converted to the type it is used as. That is why the result always compiles.
+use apps, system
+
+import "catalog.mlx" as c
+
+let taken = "let var fn view type if else for in while match return break continue try catch finally throw use import as is true false null and or not self print typeof str num len error json math time random codec system settings apps installer home popups notifications web http ui gfx mic camera photos files fs messages contacts mdm say listof groupof same divide remainder itemat addto dropat dropitem replaceat put forget empty isempty countup safe oops keep showscreen startTimer stoptimer wait more before drawing drawn passed stuck during inside fetch shows shown waited asked level deeper fresh since delay filename lastproblem lastsaved timers rounds round saved starttimer copyof".split(" ")
+
+// What an installed app may call: name → {name, params, doc}.
+let functions = {}
+fn learn(signature, doc) {
+    let name = signature.split("(").first
+    let inside = signature.slice(name.length + 1, signature.length - 1).trim()
+    functions[name] = {name, doc, params: inside == "" ? [] : inside.split(",").map(fn(x) => {name: x.trim().replace("?", ""), optional: x.contains("?")})}
+}
+fn prepare() {
+    let never = system.access().filter(fn(a) => a.user == "deny").map(fn(a) => a.capability)
+    for d in apps.docs() { if !(d.needs in never) && !d.name.startsWith("ui.") && !(d.name in c.hidden) && !(d.name in c.drawing) { learn(d.signature, d.doc) } }
+    for s in c.core { learn(s, "Built in") }
+}
+prepare()
+
+fn identifier(name, used, fallback) {
+    let words = name.matches("[A-Za-z0-9]+").map(fn(m) => m[0])
+    var out = words.map(fn(w, i) => i == 0 ? w.slice(0, 1).lower() + w.slice(1) : w.slice(0, 1).upper() + w.slice(1)).join("")
+    if out == "" || !out.test("^[A-Za-z]") { out = fallback + out }
+    var n = 1
+    let base = out
+    while out.lower() in taken || used.some(fn(u) => u.lower() == out.lower()) { n += 1; out = "${base}${n}" }
+    return out
+}
+
+// Set for each project by `write`.
+var names = {}          // id → name in the code
+var project = null
+var skip = []           // Own code that does not work and is left out.
+var serial = 0          // Numbers names that share one block.
+
+fn quote(t) => json.stringify(t.chars().filter(fn(x) => x == "\n" || x == "\t" || x.code() >= 32).join("")).replace("\${", "\\\${")
+fn literal(n) => n < 0 ? "(${n})" : "${n}"
+fn pad(n) => "    ".repeat(n)
+
+// Where some code is: which names it can see and what is allowed there.
+fn place(kind) => {names: {}, kind, loop: false}
+fn inside(x, list, loop = null) {
+    // `list` holds [id, name] for names that exist only here. The underscore keeps them apart from everything else.
+    let next = {names: x.names.copy(), kind: x.kind, loop: loop ?? x.loop}
+    for l in list { next.names[l[0]] = "${l[1]}_${next.names.size() + 1}" }
+    return next
+}
+
+// Values
+
+fn expr(v, x, d = 0) {
+    if v == null || d > 14 { return "null" }
+    let e = fn(w) => expr(w, x, d + 1)
+    return match v.t {
+        "text" => quote(str(v.v ?? ""))
+        "num" => literal(num(v.v, 0))
+        "bool" => v.v ? "true" : "false"
+        "var" => x.kind == "start" ? "null" : names[v.id] ?? "null"
+        "local" => x.names[v.id] ?? "null"
+        "join" => v.items.length == 0 ? "\"\"" : "(" + v.items.map(fn(i) => asText(i, x, d + 1)).join(" + ") + ")"
+        "sum" => calculate(v, x, d + 1)
+        "check" => compare(v, x, d + 1)
+        "list" => "[" + v.items.map(e).join(", ") + "]"
+        "group" => v.pairs.length == 0 ? "{}" : "{" + v.pairs.map(fn(p) => "${quote(p[0])}: ${e(p[1])}").join(", ") + "}"
+        "tool" => useTool(v, x, d + 1)
+        "call" => callFunction(v, x, d + 1)
+        "run" => x.kind == "start" ? "null" : runAction(v, x, d + 1)
+        "code" => v.id in skip || x.kind == "start" ? "null" : "safe(fn() => (${v.v}))"
+        _ => "null"
+    }
+}
+fn asText(v, x, d = 0) => v != null && v.t == "text" ? quote(str(v.v ?? "")) : "say(${expr(v, x, d)})"
+fn asNumber(v, x, d = 0) => v != null && v.t == "num" ? literal(num(v.v, 0)) : "num(${expr(v, x, d)}, 0)"
+fn asList(v, x, d = 0) => v != null && v.t == "list" ? expr(v, x, d) : "listOf(${expr(v, x, d)})"
+fn asGroup(v, x, d = 0) => v != null && v.t == "group" ? "(${expr(v, x, d)})" : "groupOf(${expr(v, x, d)})"
+fn isNone(v) => v == null || v.t == "none"
+
+fn calculate(v, x, d) {
+    let a = asNumber(v.a, x, d)
+    let b = asNumber(v.b, x, d)
+    return match v.op { "/" => "divide(${a}, ${b})", "%" => "remainder(${a}, ${b})", "^" => "math.pow(${a}, ${b})", "-" => "(${a} - ${b})", "*" => "(${a} * ${b})", _ => "(${a} + ${b})" }
+}
+fn compare(v, x, d) {
+    let e = fn(w) => expr(w, x, d)
+    let n = fn(w) => asNumber(w, x, d)
+    let t = fn(w) => asText(w, x, d)
+    return match v.op {
+        "different" => "!same(${e(v.a)}, ${e(v.b)})"
+        "more" => "(${n(v.a)} > ${n(v.b)})"
+        "less" => "(${n(v.a)} < ${n(v.b)})"
+        "atLeast" => "(${n(v.a)} >= ${n(v.b)})"
+        "atMost" => "(${n(v.a)} <= ${n(v.b)})"
+        "contains" => "${t(v.a)}.lower().contains(${t(v.b)}.lower())"
+        "starts" => "${t(v.a)}.startsWith(${t(v.b)})"
+        "ends" => "${t(v.a)}.endsWith(${t(v.b)})"
+        "empty" => "isEmpty(${e(v.a)})"
+        "filled" => "!isEmpty(${e(v.a)})"
+        "and" => "(${e(v.a)} && ${e(v.b)})"
+        "or" => "(${e(v.a)} || ${e(v.b)})"
+        "not" => "!(${e(v.a)})"
+        _ => "same(${e(v.a)}, ${e(v.b)})"
+    }
+}
+fn useTool(v, x, d) {
+    let spec = c.tools[v.name]
+    if spec == null { return "null" }
+    let bits = spec[2].split("§")
+    var out = bits[0]
+    for b in bits.slice(1) {
+        let a = v.args[num(b[1], 0)]
+        out += match b[0] {
+            "t" => "(" + asText(a, x, d) + ")"
+            "n" => "(" + asNumber(a, x, d) + ")"
+            "l" => "(" + asList(a, x, d) + ")"
+            "g" => asGroup(a, x, d)
+            "e" => itemFunction(v, a, x, d)
+            _ => "(" + expr(a, x, d) + ")"
+        } + b.slice(2)
+    }
+    return out
+}
+fn itemFunction(v, a, x, d) {
+    let y = inside(x, [[v.id, "each"]])
+    return "fn(${y.names[v.id]}) => more(300000) ? ${expr(a, y, d)} : null"
+}
+// Calls that can fail are wrapped, so one problem is reported instead of stopping the app.
+fn callFunction(v, x, d) {
+    let f = functions[v.name]
+    if f == null || (x.kind != "steps" && c.waits(v.name)) { return "null" }
+    var last = -1
+    for i, q in f.params { if !isNone(v.args[q.name]) || !q.optional || c.callbacks.has(q.name) { last = i } }
+    let list = f.params.slice(0, last + 1).map(fn(q) => c.callbacks.has(q.name) ? handler(v.args[q.name]?.steps, (c.given[v.name] ?? c.callbacks[q.name]).map(fn(n, i) => ["${v.args[q.name]?.id ?? "none"}${i}", n]), x, 2) : expr(v.args[q.name], x, d))
+    // Never the whole folder of the app, and never a wait too long for the clock.
+    if v.name in ["files.remove", "files.move"] && list.length > 0 { list[0] = "fileName(${list[0]})" }
+    if v.name == "system.after" && list.length > 0 { list[0] = "delay(num(${list[0]}, 0) / 1000, 0) * 1000" }
+    let does = f.params.some(fn(q) => c.callbacks.has(q.name))
+    return does ? "safe(fn() => during(fn() => ${v.name}(${list.join(", ")})))" : "safe(fn() => ${v.name}(${list.join(", ")}))"
+}
+// Whether an action only works something out. Screens are drawn again and again, so they may not run anything that
+// asks a question, waits, or changes what is outside the app.
+let loud = ["alert", "toast", "ask", "pick", "confirm", "speak", "haptic", "sound", "notify", "remind", "unremind", "show", "back", "root", "redraw", "after", "timer", "stopTimer", "fetch", "send", "write", "remove", "photo", "copy", "message", "launch", "badge", "widget", "unwidget", "wait", "code"]
+fn isQuiet(id, seen = []) {
+    if id in seen { return true }
+    let a = project.actions.find(fn(y) => y.id == id)
+    if a == null { return true }
+    fn look(q) {
+        if q is "list" { return q.every(fn(z) => look(z)) }
+        if !(q is "map") { return true }
+        if q.kind in loud || (q.t == "call" && c.waits(q.name)) || q.t == "code" { return false }
+        if q.t == "run" && !isQuiet(q.id, seen.concat([id])) { return false }
+        return q.values().every(fn(z) => look(z))
+    }
+    return look(a.steps)
+}
+fn runAction(v, x, d) {
+    let a = project.actions.find(fn(y) => y.id == v.id)
+    if a == null { return "null" }
+    let code = "${names[a.id]}(${a.params.map(fn(q) => expr((v.args ?? {})[q.id], x, d)).join(", ")})"
+    return x.kind == "steps" ? code : isQuiet(a.id) ? "safe(fn() => ${code})" : "null"
+}
+
+// Steps
+
+fn steps(list, x, n) {
+    if n > 24 { return "" }
+    return (list ?? []).map(fn(s) {
+        let code = step(s, x, n)
+        // The time someone takes to answer does not count as time spent repeating.
+        return pad(n) + code + "\n" + (code.test("popups\\.(alert|confirm|prompt|choose|pick)|camera\\.take|messages\\.compose|installer\\.") ? "\u{1}${pad(n)}asked()\n" : "")
+    }).join("")
+}
+// A function made of steps. Whatever happens inside, the app goes on and variables that should last are saved.
+fn handler(list, params, x, n, kind = "steps", saves = true) {
+    let y = inside({names: x.names, kind, loop: false}, params.map(fn(q) => [q[0], identifier(q[1], [], "given")]), false)
+    let head = "fn(${params.map(fn(q) => y.names[q[0]]).join(", ")}) {"
+    if (list ?? []).length == 0 { return head + " }" }
+    let end = saves && project.vars.some(fn(v) => v.keep) ? " finally { keep() }" : ""
+    return "${head}\n${pad(n + 1)}try {\n${kind == "steps" ? "\u{1}${pad(n + 2)}fresh()\n" : ""}${steps(list, y, n + 2)}${pad(n + 1)}} catch e { oops(e) }${end}\n${pad(n)}}"
+}
+fn marked(line) => line.startsWith("\u{1}")
+fn block(list, x, n) => "{\n${steps(list, x, n + 1)}${pad(n)}}"
+fn store(id, code) => names[id] == null || !project.vars.some(fn(v) => v.id == id) ? code : "${names[id]} = ${code}"
+fn word(v, options) => v in options ? v : options.first
+fn color(t) => quote(t is "string" && t.test("^#[0-9A-Fa-f]{6}$") ? t : word(t, c.colors))
+fn options(list) => list.filter(fn(o) => o[1] != null).map(fn(o) => ", ${o[0]}: ${o[1]}").join("")
+
+fn step(s, x, n) {
+    if s.draw { return draw(s, x) }
+    let f = s.f
+    let e = fn(w) => expr(w, x)
+    let t = fn(w) => asText(w, x)
+    let m = fn(w) => asNumber(w, x)
+    let known = f.var != null && names[f.var] != null
+    if s.kind in ["set", "change", "flip"] && !known { return "// ${c.steps[s.kind][0]}: no variable chosen" }
+    if s.kind in ["break", "continue"] { return x.loop ? s.kind : "// ${c.steps[s.kind][0]}: only works in a repeat" }
+    let k = s.kind
+    if k == "set" { return "${names[f.var]} = copyOf(${e(f.to)})" }
+    if k == "change" { return "${names[f.var]} = num(${names[f.var]}, 0) + ${m(f.by)}" }
+    if k == "flip" { return "${names[f.var]} = !${names[f.var]}" }
+    // A variable that is not a list yet becomes one when something is added.
+    if k == "add" || k == "clear" || k == "put" {
+        let target = k == "put" ? f.group : f.list
+        let ready = target?.t == "var" && names[target.id] != null ? "${names[target.id]} = ${k == "clear" ? "empty" : k == "put" ? "groupOf" : "listOf"}(${names[target.id]})" : null
+        if k == "clear" { return ready ?? "// Empty a list: choose a variable" }
+        let first = ready == null ? "" : ready + "\n" + pad(n)
+        return first + (k == "add" ? "addTo(${e(f.list)}, ${e(f.item)}, ${f.where == "start"})" : "put(${e(f.group)}, ${t(f.key)}, ${e(f.to)})")
+    }
+    if k == "dropAt" { return "dropAt(${e(f.list)}, ${m(f.at)})" }
+    if k == "drop" { return "dropItem(${e(f.list)}, ${e(f.item)})" }
+    if k == "replace" { return "replaceAt(${e(f.list)}, ${m(f.at)}, ${e(f.item)})" }
+    if k == "forget" { return "forget(${e(f.group)}, ${t(f.key)})" }
+    if k == "if" || k == "confirm" {
+        let test = k == "if" ? "(${e(f.test)})" : "safe(fn() => popups.confirm(${t(f.title)}, ${t(f.message)}))"
+        return "if ${test} ${block(s.body, x, n)}" + ((s.other ?? []).length > 0 ? " else ${block(s.other, x, n)}" : "")
+    }
+    if k == "repeat" {
+        let y = inside(x, [[s.id, "count"]], true)
+        return "for ${y.names[s.id]} in 1..=math.min(1000000, ${m(f.times)}) {\n${pad(n + 1)}${x.kind == "draw" ? "if !shows(5000) { break }" : "round()"}\n${steps(s.body, y, n + 1)}${pad(n)}}"
+    }
+    if k == "each" {
+        let y = inside(x, [[s.id + "p", "index"], [s.id, "item"], [s.id + "n", "position"]], true)
+        return "for ${y.names[s.id + "p"]}, ${y.names[s.id]} in ${asList(f.list, x)}.copy() {\n${pad(n + 1)}${x.kind == "draw" ? "if !shows(5000) { break }" : "round()"}\n${pad(n + 1)}let ${y.names[s.id + "n"]} = ${y.names[s.id + "p"]} + 1\n${steps(s.body, y, n + 1)}${pad(n)}}"
+    }
+    if k == "while" {
+        return "while (${e(f.test)}) {\n${pad(n + 1)}${x.kind == "draw" ? "if !shows(5000) { break }" : "round()"}\n${steps(s.body, {names: x.names, kind: x.kind, loop: true}, n + 1)}${pad(n)}}"
+    }
+    if k == "return" { return isNone(f.value) ? "return null" : "return ${e(f.value)}" }
+    if k == "try" {
+        let y = inside(x, [[s.id, "problem"]])
+        return "try ${block(s.body, x, n)} catch ${y.names[s.id]} ${block(s.other, y, n)}"
+    }
+    if k == "run" { return e(f.action) }
+    if k == "note" { return "// " + str(f.text ?? "").lines().join(" ") }
+    if k == "code" { return s.id in skip || f.code == null ? "// Own code with a mistake was left out" : "try {\n${f.code}\n${pad(n)}} catch problem { oops(problem) }" }
+    if k == "ask" || k == "pick" {
+        serial += 1
+        let a = "answer_${serial}"
+        // The variable keeps its value if the person cancels.
+        if k == "ask" { return "let ${a} = popups.prompt(${t(f.title)}, null, ${t(f.start)})\n${pad(n)}if ${a} != null { ${store(f.var, a)} }" }
+        return "let ${a} = popups.choose(${t(f.title)}, ${asList(f.list, x)}.map(fn(x) => say(x)))\n${pad(n)}if ${a} != null { ${store(f.var, "${asList(f.list, x)}[${a}]")} }"
+    }
+    if k == "show" {
+        let screen = project.screens.find(fn(q) => q.id == f.screen)
+        return screen == null ? "// Open screen: none chosen" : "showScreen(${names[screen.id]}, ${e(f.item)})"
+    }
+    if k == "after" { return "system.after(delay(${m(f.seconds)}, 0) * 1000, ${handler(s.body, [], x, n)})" }
+    if k == "timer" { return "startTimer(${t(f.name)}, ${m(f.seconds)}, ${handler(s.body, [], x, n)})" }
+    if k == "fetch" || k == "send" {
+        let y = inside(x, [[s.id, "reply"], [s.id + "p", "problem"]])
+        let r = y.names[s.id]
+        let p = y.names[s.id + "p"]
+        let ready = {names: y.names, kind: "steps", loop: false}
+        let put = store(f.var, k == "fetch" && f.as == "JSON" ? "json.parse(${r}.body)" : "${r}.body")
+        let end = project.vars.some(fn(v) => v.keep) ? " finally { keep() }" : ""
+        let extra = k == "fetch" ? "{}" : "{method: ${quote(word(f.method, ["POST", "PUT", "PATCH", "DELETE"]))}, body: ${e(f.data)}}"
+        return "fetch(${t(f.url)}, ${extra}, fn(${r}, ${p}) {\n${pad(n + 1)}try {\n\u{1}${pad(n + 2)}fresh()\n${pad(n + 2)}if ${p} != null || !${r}.ok {\n${(s.other ?? []).length > 0 ? steps(s.other, ready, n + 3) : pad(n + 3) + "popups.toast(say(${p} ?? \"The site did not answer properly\"))\n"}${pad(n + 2)}} else {\n${pad(n + 3)}${put}\n${steps(s.body, ready, n + 3)}${pad(n + 2)}}\n${pad(n + 1)}} catch e { oops(e) }${end}\n${pad(n)}})"
+    }
+    if k == "api" { return store(f.var, e(f.call)) }
+    return match k {
+        "wait" => "wait(${m(f.seconds)})"
+        "alert" => "popups.alert(${t(f.title)}, ${t(f.message)})"
+        "toast" => "popups.toast(${t(f.title)})"
+        "speak" => "system.speak(${t(f.text)})"
+        "haptic" => "system.haptic(${quote(word(f.style, ["light", "medium", "heavy", "success", "warning", "error", "select"]))})"
+        "sound" => "system.sound(${quote(word(f.style, ["alert", "success", "tap", "lock", "camera"]))})"
+        "notify" => "notifications.post(${t(f.title)}, ${t(f.message)})"
+        "remind" => "notifications.schedule(${t(f.title)}, ${t(f.message)}, ${m(f.at)}, ${t(f.name)}, ${f.again in ["daily", "weekly"] ? quote(f.again) : "null"})"
+        "unremind" => "notifications.cancel(${t(f.name)})"
+        "back" => "ui.pop()"
+        "root" => "ui.popToRoot()"
+        "redraw" => "ui.redraw()"
+        "stopTimer" => "stopTimer(${t(f.name)})"
+        "write" => "files.write(${t(f.name)}, ${t(f.text)})"
+        "read" => store(f.var, "(files.exists(${t(f.name)}) ? files.read(${t(f.name)}) : \"\")")
+        "remove" => "files.remove(fileName(${t(f.name)}))"
+        "photo" => store(f.var, "camera.take()")
+        "copy" => "system.copy(${t(f.text)})"
+        "message" => "messages.compose(${t(f.to)}, ${t(f.text)})"
+        "launch" => "apps.launch(${quote(word(f.app, c.steps.launch[4][0][2].split(":")[1].split(",")))})"
+        "badge" => "home.badge(math.max(0, ${m(f.count)}))"
+        "widget" => "home.widget(${t(f.title)}, ${t(f.value)}, ${quote(str(f.symbol ?? ""))})"
+        "unwidget" => "home.widget(null)"
+        _ => "// Unknown step"
+    }
+}
+fn draw(s, x) {
+    if x.kind != "draw" { return "// Drawing only works inside a drawing" }
+    let f = s.f
+    let m = fn(w) => asNumber(w, x)
+    let stroke = isNone(f.stroke) ? null : m(f.stroke)
+    return match s.kind {
+        "clear" => "gfx.clear(${color(f.color)})"
+        "rect" => "gfx.rect(${m(f.x)}, ${m(f.y)}, ${m(f.width)}, ${m(f.height)}, ${color(f.color)}, radius: ${m(f.radius)}${options([["stroke", stroke]])})"
+        "circle" => "gfx.circle(${m(f.x)}, ${m(f.y)}, ${m(f.radius)}, ${color(f.color)}${options([["stroke", stroke]])})"
+        "line" => "gfx.line(${m(f.x1)}, ${m(f.y1)}, ${m(f.x2)}, ${m(f.y2)}, ${color(f.color)}, width: ${m(f.width)})"
+        "text" => "gfx.text(${asText(f.value, x)}, ${m(f.x)}, ${m(f.y)}, ${color(f.color)}, size: ${m(f.size)}, align: ${quote(word(f.align, ["left", "center", "right"]))})"
+        "arc" => "gfx.arc(${m(f.x)}, ${m(f.y)}, ${m(f.radius)}, ${m(f.start)}, ${m(f.end)}, ${color(f.color)}${options([["stroke", stroke]])})"
+        "path" => "gfx.path(${asList(f.points, x)}.map(fn(q) => q is \"map\" ? [num(q.x, 0), num(q.y, 0)] : [num(itemAt(listOf(q), 1), 0), num(itemAt(listOf(q), 2), 0)]), ${color(f.color)}${options([["stroke", stroke]])})"
+        "image" => "gfx.image(${asText(f.src, x)}, ${m(f.x)}, ${m(f.y)}, ${m(f.width)}, ${m(f.height)})"
+        "gradient" => "gfx.gradient(${m(f.x)}, ${m(f.y)}, ${m(f.width)}, ${m(f.height)}, ${color(f.from)}, ${color(f.to)})"
+        _ => "// Unknown step"
+    }
+}
+
+// Screens
+
+fn look(p, x) {
+    let s = p.style ?? {}
+    let m = fn(w) => asNumber(w, x)
+    return options([
+        ["size", s.size == null ? null : m(s.size)], ["weight", s.weight == null ? null : quote(word(s.weight, ["regular", "thin", "light", "semibold", "bold"]))], ["color", s.color == null ? null : color(s.color)],
+        ["align", s.align == null || p.kind == "column" ? null : quote(word(s.align, ["left", "center", "right"]))], ["mono", s.mono == "yes" ? "true" : null], ["lines", s.lines == null ? null : "math.max(1, ${m(s.lines)})"],
+        ["bg", s.bg == null ? null : color(s.bg)], ["padding", s.padding == null ? null : m(s.padding)], ["margin", s.margin == null ? null : m(s.margin)], ["radius", s.radius == null ? null : m(s.radius)], ["border", s.border == null ? null : color(s.border)],
+        ["width", s.width == null || p.kind == "canvas" ? null : s.width.t == "text" ? "\"fill\"" : "math.max(0, ${m(s.width)})"], ["height", s.height == null || p.kind == "canvas" ? null : "math.max(0, ${m(s.height)})"], ["grow", s.grow == "yes" ? "true" : null], ["opacity", s.opacity == null ? null : m(s.opacity)],
+    ])
+}
+fn show(list, x, n) => n > 24 ? "" : (list ?? []).filter(fn(p) => p.kind != "toolbar").map(fn(p) => pad(n) + part(p, x, n) + "\n").join("")
+fn children(p, x, n) => (p.parts ?? []).length == 0 ? "" : " {\n${show(p.parts, x, n + 1)}${pad(n)}}"
+
+fn part(p, x, n) {
+    let f = p.f
+    let e = fn(w) => expr(w, x)
+    let t = fn(w) => asText(w, x)
+    let m = fn(w) => asNumber(w, x)
+    let k = p.kind
+    let s = look(p, x)
+    let on = fn(name) => handler((p.on ?? {})[name], [], x, n)
+    let used = fn(name) => ((p.on ?? {})[name] ?? []).length > 0
+    let tap = used("tap") ? ", onTap: ${on("tap")}" : ""
+    // Safe, because a missing picture or a bad address must not take the whole screen down.
+    let careful = fn(code) => "safe(fn() => ${code}, ui.text(\"\"))"
+    if k == "if" { return "if (${e(f.test)}) {\n${show(p.parts, x, n + 1)}${pad(n)}}" + ((p.other ?? []).length > 0 ? " else {\n${show(p.other, x, n + 1)}${pad(n)}}" : "") }
+    if k == "each" {
+        let y = inside(x, [[p.id + "p", "index"], [p.id, "item"], [p.id + "n", "position"]])
+        return "for ${y.names[p.id + "p"]}, ${y.names[p.id]} in ${asList(f.list, x)} {\n${pad(n + 1)}if !shows(3000) { break }\n${pad(n + 1)}let ${y.names[p.id + "n"]} = ${y.names[p.id + "p"]} + 1\n${show(p.parts, y, n + 1)}${pad(n)}}"
+    }
+    if k == "use" {
+        let piece = project.pieces.find(fn(q) => q.id == f.piece?.id)
+        // A part that shows itself would never end.
+        if piece == null || x.kind == "piece" { return "// My own part: ${piece == null ? "none chosen" : "one cannot hold another"}" }
+        return "${names[piece.id]}(${piece.params.map(fn(q) => expr((f.piece.args ?? {})[q.id], x)).join(", ")})"
+    }
+    if k == "own" { return p.id in skip || f.code == null ? "// Own code with a mistake was left out" : careful("ownPart(view() {\n${f.code}\n${pad(n)}})") }
+    if k in ["input", "editor", "code", "toggle", "slider", "picker", "date", "tabs"] {
+        let v = names[f.var]
+        if v == null || !project.vars.some(fn(q) => q.id == f.var) { return "ui.text(\"Choose where this ${c.parts[k][0].lower()} is stored\", color: \"muted\")" }
+        let y = inside(x, [[p.id, "new"]])
+        let new = y.names[p.id]
+        let body = steps(p.on?.change, y.merge({kind: "steps", loop: false}), n + 2)
+        let changed = project.vars.some(fn(q) => q.keep) ? " finally { keep() }" : ""
+        let set = body == "" && changed == "" ? "fn(${new}) { ${v} = ${new} }" : "fn(${new}) {\n${pad(n + 1)}try {\n\u{1}${pad(n + 2)}fresh()\n${pad(n + 2)}${v} = ${new}\n${body}${pad(n + 1)}} catch e { oops(e) }${changed}\n${pad(n)}}"
+        return match k {
+            "input" => "ui.input(say(${v}), ${set}, placeholder: ${t(f.placeholder)}, keyboard: ${quote(word(f.keyboard, ["text", "number", "email", "url", "code"]))}, secure: ${f.secure == "yes"}${used("submit") ? ", onSubmit: ${on("submit")}" : ""}${s})"
+            "editor" => "ui.editor(say(${v}), ${set}, placeholder: ${t(f.placeholder)}${p.style?.height == null && p.style?.grow == null ? ", height: 160" : ""}${s})"
+            "code" => "ui.code(say(${v}), ${set}${p.style?.height == null && p.style?.grow == null ? ", height: 220" : ""}${s})"
+            "toggle" => "ui.item(${t(f.label)}${s}) { ui.toggle(${v} == true, ${set}) }"
+            "slider" => "ui.slider(num(${v}, 0), ${set}, min: ${m(f.min)}, max: ${m(f.max)}, step: math.max(0.0001, ${m(f.step)})${s})"
+            "picker" => "ui.picker(say(${v}), ${asList(f.options, x)}.map(fn(o) => say(o)), ${set}, style: ${quote(word(f.style, ["segments", "menu"]))}${s})"
+            "tabs" => "ui.tabs(say(${v}), ${asList(f.options, x)}.map(fn(o) => o is \"map\" ? {value: say(o.title), label: say(o.title), symbol: say(o.symbol ?? \"circle\")} : {value: say(o), label: say(o), symbol: \"circle\"}), ${set}${s})"
+            _ => "ui.date(num(${v}, 0) == 0 ? time.now() : num(${v}, 0), ${set}, mode: ${quote(word(f.mode, ["date", "time", "both"]))}, wheel: ${f.wheel == "yes"}${s})"
+        }
+    }
+    if k == "canvas" {
+        let touch = used("touch") ? ", onTouch: ${handler(p.on.touch, [[p.id + "t", "touch"]], x, n)}" : ""
+        return careful("gfx.canvas(math.max(1, ${m(f.width)}), math.max(1, ${m(f.height)}), draw: ${handler(p.on?.draw, [[p.id + "c", "canvas"]], x, n, "draw", false)}${touch}${s})")
+    }
+    let symbol = fn(q) => q ? quote(str(q)) : null
+    return match k {
+        "text" => "ui.text(${t(f.value)}${s})"
+        "title" => "ui.title(${t(f.value)}${s})"
+        "markdown" => "ui.markdown(${t(f.value)}${s})"
+        "image" => careful("ui.image(${t(f.src)}, fit: ${quote(word(f.fit, ["contain", "cover"]))}${p.style?.height == null && p.style?.grow == null ? ", height: 220" : ""}${s})")
+        "icon" => "ui.icon(${quote(str(f.name || "star.fill"))}${s})"
+        "progress" => "ui.progress(math.clamp(divide(${m(f.value)}, ${m(f.max)}), 0, 1)${s})"
+        "spinner" => "ui.spinner()"
+        "empty" => "ui.empty(${quote(str(f.symbol || "tray"))}, ${t(f.title)}, ${t(f.message)})"
+        "web" => careful("web.view(${t(f.url)}, id: ${quote(p.id)}${p.style?.height == null && p.style?.grow == null ? ", height: 420" : ""}${s})")
+        "html" => careful("web.view(html: ${t(f.html)}, id: ${quote(p.id)}${used("message") ? ", onMessage: ${handler(p.on.message, [[p.id + "m", "message"]], x, n)}" : ""}${p.style?.height == null && p.style?.grow == null ? ", height: 420" : ""}${s})")
+        "appIcon" => "ui.appIcon(${t(f.app)}${s})"
+        "button" => "ui.button(${t(f.label)}, ${on("tap")}${options([["symbol", symbol(f.symbol)]])}, kind: ${quote(word(f.kind, ["filled", "tinted", "plain"]))}, danger: ${f.danger == "yes"}${isNone(f.disabled) ? "" : ", disabled: !!(${e(f.disabled)})"}${s})"
+        "camera" => careful("camera.view(${quote(word(f.side, ["back", "front"]))}${p.style?.height == null && p.style?.grow == null ? ", height: 420" : ""}${s})")
+        "section" => "ui.section(${t(f.title)}, footer: ${t(f.footer)})${children(p, x, n) || " { }"}"
+        "item" => "ui.item(${t(f.title)}${tap}, subtitle: ${t(f.subtitle)}, value: ${t(f.value)}${options([["symbol", symbol(f.symbol)]])}, chevron: ${f.chevron == "yes"}${used("delete") ? ", menu: [{title: \"Delete\", symbol: \"trash\", danger: true, action: ${on("delete")}}]" : ""}${s})${children(p, x, n)}"
+        "row" => "ui.row(gap: ${m(f.gap)}${s})${children(p, x, n) || " { }"}"
+        "column" => "ui.column(gap: ${m(f.gap)}, align: ${quote(word(f.align, ["left", "center", "right"]))}${s})${children(p, x, n) || " { }"}"
+        "grid" => "ui.grid(math.clamp(${m(f.columns)}, 1, 12), gap: ${m(f.gap)}${s})${children(p, x, n) || " { }"}"
+        "stack" => "ui.stack(align: \"center\"${tap}${s})${children(p, x, n) || " { }"}"
+        "card" => "ui.card(radius: 14${tap}${s})${children(p, x, n) || " { }"}"
+        "scroll" => "ui.scroll(horizontal: true) {\n${pad(n + 1)}ui.row(gap: 8) {\n${show(p.parts, x, n + 2)}${pad(n + 1)}}\n${pad(n)}}"
+        "spacer" => isNone(f.size) ? "ui.spacer()" : "ui.spacer(${m(f.size)})"
+        "divider" => "ui.divider()"
+        _ => "// Unknown part"
+    }
+}
+
+fn screen(q) {
+    let x = inside(place("screen"), [[q.id, "given"]])
+    let bar = q.parts.filter(fn(p) => p.kind == "toolbar").map(fn(p) => "{title: ${asText(p.f.title, x)}${p.f.symbol ? ", symbol: ${quote(str(p.f.symbol))}" : ""}, action: ${handler(p.on?.tap, [], x, 2)}}")
+    return "view ${names[q.id]}(${x.names[q.id]}) {\n\u{1}    let before = drawing()\n\u{1}    try {\n    ui.screen(${asText(q.title, x)}, large: ${q.large == true}, scroll: ${q.scroll != false}${bar.length > 0 ? ", actions: [${bar.join(", ")}]" : ""}) {\n${show(q.parts, x, 2)}    }\n\u{1}    } finally { drawn(before) }\n}\n"
+}
+
+// The whole program
+
+let helpers = [
+    ["say", "// Any value as text.\nfn say(x) => x == null ? \"\" : str(x)"],
+    ["listOf", "fn listOf(x) => x is \"list\" ? x : []"],
+    ["groupOf", "fn groupOf(x) => x is \"map\" ? x : {}"],
+    ["copyOf", "// A copy, so changing one variable never changes another.\nfn copyOf(x) => x is \"list\" ? x.copy() : x is \"map\" ? x.copy() : x"],
+    ["same", "// 5 and \"5\" count as the same, because text boxes give text.\nfn same(a, b) => a == b || say(a) == say(b)"],
+    ["isEmpty", "fn isEmpty(x) => x == null || x == \"\" || (x is \"list\" && x.length == 0) || (x is \"map\" && x.size() == 0)"],
+    ["empty", "fn empty(x) => x is \"map\" ? {} : []"],
+    ["divide", "fn divide(a, b) => b == 0 ? 0 : a / b"],
+    ["remainder", "fn remainder(a, b) => b == 0 ? 0 : a % b"],
+    ["itemAt", "// Positions count from 1.\nfn itemAt(list, n) => n < 1 ? null : list[n - 1]"],
+    ["countUp", "fn countUp(a, b) => b - a > 10000 ? [] : (a..=b).copy()"],
+    ["addTo", "fn addTo(list, x, atStart) { if list is \"list\" { if atStart { list.unshift(copyOf(x)) } else { list.push(copyOf(x)) } } }"],
+    ["dropAt", "fn dropAt(list, n) { if list is \"list\" && n >= 1 { list.removeAt(n - 1) } }"],
+    ["dropItem", "fn dropItem(list, x) {\n    if !(list is \"list\") { return }\n    let i = list.findIndex(fn(y) => same(x, y))\n    if i >= 0 { list.removeAt(i) }\n}"],
+    ["replaceAt", "fn replaceAt(list, n, x) { if list is \"list\" && n >= 1 && n <= list.length { list[math.floor(n) - 1] = copyOf(x) } }"],
+    ["put", "fn put(group, name, x) { if group is \"map\" { group[name] = copyOf(x) } }"],
+    ["forget", "fn forget(group, name) { if group is \"map\" { group.delete(name) } }"],
+    ["showScreen", "fn showScreen(screen, given) { ui.push(view() { screen(given) }) }"],
+    ["ownPart", "view ownPart(inside) { inside() }"],
+    ["timers", "var timers = {}", "timers["],
+    ["startTimer", "fn startTimer(name, seconds, action) {\n    stopTimer(name)\n    timers[name] = system.every(delay(seconds, 0.02) * 1000, fn() { action(); if stuck() { stopTimer(name) } })\n}"],
+    ["stopTimer", "fn stopTimer(name) { system.cancel(timers[name]); timers.delete(name) }"],
+    ["delay", "// Seconds to wait: at least the least, at most a hundred days.\nfn delay(seconds, least) => seconds > 8640000 ? 8640000 : seconds >= least ? seconds : least"],
+    ["fileName", "// The name of a file, never of the whole folder.\nfn fileName(name) {\n    let n = str(name ?? \"\").trim()\n    if n.replace(\"/\", \"\").replace(\".\", \"\") == \"\" || \"..\" in n.split(\"/\") { throw \"Give the name of a file first\" }\n    return n\n}"],
+    ["round", "// Stops repeating that would never end. Waiting or a new tap starts the count again.\nfn round() { if !more(300000) { throw \"This repeats for too long, so it was stopped\" } }", "round()"],
+    ["deeper", "// Stops actions that run each other without end.\nvar level = 0\nfn deeper() {\n    level += 1\n    if level > 50 { rounds = 1000000 }\n    round()\n}", "deeper()"],
+    ["more", "var rounds = 0\nvar since = 0\nvar shown = 0\nvar waited = 0\nfn more(limit) {\n    rounds += 1\n    if rounds > 20 && time.now() - since > 2000 { rounds = 1000000 }\n    return rounds <= limit\n}\nfn fresh() {\n    if inside > 0 { return }\n    rounds = 0; shown = 0; waited = 0; since = time.now()\n}\nfn asked() { if rounds < 100 { since = time.now() } }", "more("],
+    ["fetch", "fn fetch(address, options, reply) { during(fn() => http.fetch(address, options, reply)) }"],
+    ["during", "// Some answers come at once, for example when an address is wrong. They count as part of what is already going on.\nvar inside = 0\nfn during(action) { inside += 1; try { return action() } finally { inside -= 1 } }", "inside"],
+    ["drawing", "// Screens are drawn in the middle of steps too. The count of the steps goes on afterwards.\nfn drawing() {\n    let before = [rounds, since]\n    rounds = 0\n    shown = 0\n    since = time.now()\n    return before\n}\nfn drawn(before) { rounds = before[0]; since = before[1] }", "drawing()"],
+    ["stuck", "// A timer whose steps never end is stopped, or it would keep the app busy for good.\nfn stuck() => rounds > 999999 && !more(0)"],
+    ["shows", "// Limits how much one screen or drawing holds.\nfn shows(limit) { shown += 1; return shown <= limit && more(300000) }"],
+    ["wait", "// The app can do nothing else while it waits, so an action may wait for a minute in all.\nfn wait(seconds) {\n    let s = math.clamp(num(seconds, 0), 0, 60)\n    waited += math.max(s, 0.05)\n    if waited > 60 { throw \"This waited for more than a minute. Use Start timer instead\" }\n    ui.redraw()\n    system.sleep(s * 1000)\n    if more(300000) { since = time.now() }\n}"],
+    ["safe", "// Runs something that can fail, and carries on if it does.\nfn safe(action, other = null) { try { return action() } catch e { oops(e); return other } }"],
+    ["oops", "var lastProblem = \"\"\nfn oops(e) { if e.message != lastProblem { lastProblem = e.message; popups.toast(e.message) } }"],
+]
+
+fn build() {
+    serial = 0
+    let begin = place("start")
+    let kept = project.vars.filter(fn(v) => v.keep)
+    let top = []
+    for v in project.vars {
+        top.push("var ${names[v.id]} = " + (v.keep ? "saved[${quote(names[v.id])}] ?? " : "") + expr(v.start, begin))
+    }
+    let actions = project.actions.map(fn(a) {
+        let x = inside(place("steps"), a.params.map(fn(q) => [q.id, identifier(q.name, [], "given")]))
+        return "fn ${names[a.id]}(${a.params.map(fn(q) => x.names[q.id]).join(", ")}) {\n${json.stringify(a.steps).contains("\"run\"") ? "    try {\n        deeper()\n${steps(a.steps, x, 2)}    } finally { level -= 1 }\n" : "    round()\n${steps(a.steps, x, 1)}"}}\n"
+    })
+    let pieces = project.pieces.map(fn(p) {
+        let x = inside(place("piece"), p.params.map(fn(q) => [q.id, identifier(q.name, [], "given")]))
+        return "view ${names[p.id]}(${p.params.map(fn(q) => x.names[q.id]).join(", ")}) {\n${show(p.parts, x, 1)}}\n"
+    })
+    let x = place("steps")
+    let begins = project.events.filter(fn(v) => v.steps.length > 0).map(fn(v) => match v.kind {
+        "leave" => "system.on(\"background\", ${handler(v.steps, [], x, 0)})"
+        "return" => "system.on(\"foreground\", ${handler(v.steps, [], x, 0)})"
+        "every" => "startTimer(${quote("event " + v.id)}, ${asNumber(v.value, begin)}, ${handler(v.steps, [], x, 0)})"
+        "frame" => "gfx.loop(${asNumber(v.value, begin)}, " + (json.stringify(v.steps).test("\"(repeat|each|while|run)\"") ? "fn(passed) { (${handler(v.steps, [[v.id, "seconds"]], x, 0, "steps", false)})(passed); if stuck() { gfx.stop() } })" : "${handler(v.steps, [[v.id, "seconds"]], x, 0, "steps", false)})")
+        // Runs just after the first screen appears, so it can show popups.
+        _ => "system.after(0, ${handler(v.steps, [], x, 0)})"
+    })
+    if kept.length > 0 { begins.unshift("system.on(\"background\", keep)") }
+    let keeping = kept.length == 0 ? "" : "// Variables that last after closing.\nvar saved = files.exists(\"saved.json\") ? groupOf(safe(fn() => json.parse(files.read(\"saved.json\")), {})) : {}\nvar lastSaved = \"\"\nfn keep() {\n    try {\n        let now = json.stringify({${kept.map(fn(v) => names[v.id] + ": " + names[v.id]).join(", ")}})\n        if now != lastSaved { lastSaved = now; files.write(\"saved.json\", now) }\n    } catch e { oops(e) }\n}\n"
+    let extra = "extra" in skip || !project.extra?.trim() ? "" : project.extra.trim() + "\n"
+    var body = [top.length > 0 ? top.join("\n") + "\n" : "", extra, ...actions, ...pieces, ...project.screens.map(screen), begins.length > 0 ? begins.join("\n") + "\n" : "", "ui.run(view() { ${names[project.screens[0].id]}(null) })\n"].filter(fn(t) => t != "").join("\n")
+    // A new tap starts the count of rounds again, in programs that repeat anything.
+    let counts = body.contains("round()") || body.contains("deeper()") || body.contains("more(") || body.contains("stuck()") || body.contains("startTimer(")
+    // Marked lines start the count of repeats again. Text cannot hold the character that marks them.
+    body = body.split("\n").filter(fn(l) => counts || !marked(l)).map(fn(l) => marked(l) ? l.slice(1) : l).join("\n")
+
+    // Only the helpers this program needs, found by looking for their names in what has been written.
+    var tail = ""
+    var all = keeping + body
+    var more = true
+    let chosen = []
+    while more {
+        more = false
+        for h in helpers { if !(h[0] in chosen) && all.contains(h[2] ?? h[0] + "(") { chosen.push(h[0]); all += h[1]; more = true } }
+    }
+    for h in helpers { if h[0] in chosen { tail += h[1] + "\n" } }
+    let used = ["ui", "popups", "system", "files", "http", "gfx", "web", "camera", "photos", "mic", "notifications", "home", "apps", "settings", "installer", "fs", "messages", "contacts", "mdm"].filter(fn(a) => all.test("(?<![\\w.\"])" + a + "\\."))
+    return "// ${project.name.lines().join(" ")}\n// Made with App Builder.\nuse ${used.join(", ")}\n\n" + (tail == "" ? "" : tail + "\n") + (keeping == "" ? "" : keeping + "\n") + body
+}
+
+// Every piece of own code in a project, with the id used to leave it out.
+fn ownCode(q) {
+    let found = []
+    fn walk(x) {
+        if x is "list" { for y in x { walk(y) } } else if x is "map" {
+            if x.kind in ["code", "own"] && x.f?.code is "string" { found.push(x.id) }
+            if x.t == "code" { found.push(x.id) }
+            for y in x.values() { walk(y) }
+        }
+    }
+    walk(q)
+    return q.extra?.trim() ? found.concat(["extra"]) : found
+}
+fn prepareNames(q) {
+    names = {}
+    let used = []
+    fn give(id, name, fallback, big) {
+        var n = identifier(name, used, fallback)
+        if big { n = n.slice(0, 1).upper() + n.slice(1) }
+        used.push(n)
+        names[id] = n
+    }
+    for v in q.vars { give(v.id, v.name, "value", false) }
+    for a in q.actions { give(a.id, a.name, "action", false) }
+    for p in q.pieces { give(p.id, p.name, "part", true) }
+    for s in q.screens { give(s.id, s.name + " screen", "screen", true) }
+}
+
+// Returns {code, left}: the program, and how many pieces of own code had to be left out because they do not compile.
+fn write(q) {
+    project = q
+    prepareNames(q)
+    skip = []
+    var code = build()
+    if apps.check(code) == null { return {code, left: 0} }
+    // Only own code can be at fault, so find the pieces that are.
+    let own = ownCode(q)
+    skip = own.copy()
+    let bad = []
+    for id in own {
+        skip = own.filter(fn(o) => o == id ? false : true)
+        if apps.check(build()) != null { bad.push(id) }
+    }
+    skip = bad
+    code = build()
+    if apps.check(code) != null { skip = own; code = build() }
+    return {code, left: skip.length}
+}
+fn mistake(q) {
+    project = q
+    prepareNames(q)
+    skip = []
+    return apps.check(build())
+}
+fn permissions(code) {
+    let found = apps.uses(code).filter(fn(u) => u.user == "ask").map(fn(u) => u.capability)
+    // Pictures from the internet need it too, which cannot be seen from the function's name.
+    if code.contains("ui.image(") || code.contains("gfx.image(") { if !("http.request" in found) { found.push("http.request") } }
+    if code.contains("fs.copy(") && !("fs.read" in found) { found.push("fs.read") }
+    return found
+}
+fn manifest(q, code) => {id: "made.${identifier(q.id, [], "a").lower()}", name: q.name.slice(0, 40), version: "1.0.${q.build}", author: "App Builder", summary: "Made with App Builder.", icon: {symbol: q.symbol, colors: q.colors}, permissions: permissions(code)}

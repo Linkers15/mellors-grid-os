@@ -1,0 +1,19 @@
+{
+  "id": "mellors.qrmaker",
+  "name": "QR Maker",
+  "version": "1.0.0",
+  "author": "Mellors",
+  "summary": "Make QR codes without the internet.",
+  "category": "Utilities",
+  "description": "Turn text, web addresses, Wi-Fi details, an email or a phone number into a QR code that any phone can scan. Everything happens on your device.",
+  "icon": {
+    "symbol": "qrcode",
+    "colors": [
+      "#4A4E69",
+      "#1B1D2A"
+    ]
+  },
+  "permissions": [
+    "system.clipboard"
+  ]
+}

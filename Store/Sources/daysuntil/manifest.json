@@ -1,0 +1,19 @@
+{
+  "id": "mellors.daysuntil",
+  "name": "Days Until",
+  "version": "1.0.0",
+  "author": "Mellors",
+  "summary": "Count down to the days that matter.",
+  "category": "Productivity",
+  "description": "Birthdays, holidays, exams and trips, with the days left on each and the next one on your Home Screen. Yearly events come round again by themselves.",
+  "icon": {
+    "symbol": "calendar.badge.clock",
+    "colors": [
+      "#FF7AA8",
+      "#8A2BE2"
+    ]
+  },
+  "permissions": [
+    "notifications.post"
+  ]
+}

@@ -1,0 +1,87 @@
+use system, files, popups, ui
+
+let words = "about above actor adult after again agent alarm album alive allow alone angel angry apple arena argue armor arrow aside asset audio award awake bacon badge baker basic beach beard beast begin below bench berry birth black blade blank blaze blend blind block bloom board boast bonus boost brain brave bread break brick bride brief bring broad brown brush build bunch cabin cable camel candy canoe cargo carry catch cause chain chair chalk charm chart chase cheap check cheer chess chest chief child choir civic claim class clean clear clerk click cliff climb clock close cloth cloud coach coast color comet coral couch count court cover craft crane cream crisp cross crowd crown cycle daily dairy daisy dance dream dress drift drill drink drive eager eagle early earth elbow empty enjoy enter equal event exact extra fable faith fancy feast fence fever field fifth final flame flash fleet float floor flour fluid focus forest forge forty found frame fresh front frost fruit funny ghost giant glass globe glove grace grain grand grape graph grass great green greet group guard guess guest guide habit happy heart heavy hello honey horse hotel house human humor image index inner issue jelly jewel joint judge juice knife knock label large laser later laugh layer learn lemon level light limit local lucky lunar lunch magic major maple march match maybe medal metal meter might minor model money month moral motor mount mouse mouth movie music nerve never night noise north novel nurse ocean offer olive onion opera orbit order other outer owner paint panel paper party pasta patch peace peach pearl phone photo piano piece pilot pitch pizza place plain plane plant plate point polar porch pound power press price pride print prize proud pulse queen quest quick quiet quilt quite radio raise ranch range rapid reach react ready relax reply rider right river roast robot rocky rough round route royal ruler rural salad scale scarf scene scent score scout seven shade shake shape share sharp sheep sheet shelf shell shine shirt shore short shout sight silly skate skill skirt sleep slice slide small smart smile smoke snack snake solar solid sound south space spark speak speed spell spend spice spoon sport squad staff stage stair stamp stand start steam steel stick stone store storm story stove straw sugar sunny super sweet swing sword table taste teach thank theme thick thing think third tiger toast today token tooth torch total touch tower track trade trail train treat trend trick truck trust truth twist uncle under union unity until upper urban usual valid value video visit vital voice wagon waste watch water whale wheat wheel white whole woman world worth write young youth zebra".split(" ").filter(fn(w) => w.length == 5)
+let rows = ["qwertyuiop", "asdfghjkl", "zxcvbnm"]
+var answer = ""
+var tries = []
+var typed = ""
+var state = "playing"
+var stats = files.exists("stats.json") ? json.parse(files.read("stats.json")) : {played: 0, won: 0, streak: 0, best: 0, last: ""}
+
+fn save() { files.write("game.json", json.stringify({answer, tries, state})); files.write("stats.json", json.stringify(stats)) }
+fn start() {
+    // Never the same word twice in a row.
+    answer = random.pick(words.filter(fn(w) => w != stats.last))
+    stats.last = answer
+    tries = []
+    typed = ""
+    state = "playing"
+    save()
+}
+// "right", "near" or "no" for each letter. A letter counts only as often as it is in the word.
+fn marks(guess) {
+    let left = answer.chars()
+    let out = ["no", "no", "no", "no", "no"]
+    for i, l in guess { if answer[i] == l { out[i] = "right"; left.remove(l) } }
+    for i, l in guess { if out[i] == "no" && left.remove(l) { out[i] = "near" } }
+    return out
+}
+fn enter() {
+    if typed.length < 5 { popups.toast("Five letters, please"); return }
+    tries.push(typed)
+    typed = ""
+    if tries.last == answer {
+        state = "won"
+        stats.played += 1
+        stats.won += 1
+        stats.streak += 1
+        stats.best = math.max(stats.best, stats.streak)
+        system.haptic("success")
+    } else if tries.length == 6 {
+        state = "lost"
+        stats.played += 1
+        stats.streak = 0
+        system.haptic("error")
+    }
+    save()
+}
+fn press(k) {
+    if state != "playing" { return }
+    system.haptic("select")
+    if k == "⌫" { typed = typed.slice(0, math.max(0, typed.length - 1)) } else if k == "↵" { enter() } else if typed.length < 5 { typed += k }
+}
+let tint = {right: "#5FA55A", near: "#C9A227", no: "gray"}
+fn known() {
+    let k = {}
+    for t in tries { let m = marks(t); for i, l in t { if k[l] != "right" && !(k[l] == "near" && m[i] == "no") { k[l] = m[i] } } }
+    return k
+}
+try { let g = json.parse(files.read("game.json")); if g.state == "playing" && g.answer.length == 5 { answer = g.answer; tries = g.tries } else { start() } } catch { start() }
+
+ui.run(view() {
+    ui.screen("Word Guess", scroll: false) {
+        ui.column(grow: true, gap: 16, padding: 12, align: "center") {
+            ui.column(gap: 6, align: "center") {
+                for r in 0..6 {
+                    let word = r < tries.length ? tries[r] : r == tries.length ? typed : ""
+                    let m = r < tries.length ? marks(word) : null
+                    ui.row(gap: 6, key: "${r}") { for i in 0..5 { ui.stack(key: "${i}", width: 54, height: 54, radius: 8, bg: m == null ? "card" : tint[m[i]], border: m == null && i < word.length ? "muted" : null) { ui.text((word[i] ?? "").upper(), size: 28, weight: "bold", color: m == null ? "text" : "white") } } }
+                }
+            }
+            if state == "playing" {
+                let k = known()
+                ui.column(gap: 7) {
+                    for n, line in rows {
+                        ui.row(gap: 5, key: "${n}") {
+                            for l in (n == 2 ? ["↵"] : []).concat(line.chars()).concat(n == 2 ? ["⌫"] : []) { ui.stack(key: l, height: 48, width: "fill", radius: 6, bg: k[l] == null ? "fill" : tint[k[l]], opacity: k[l] == "no" ? 0.45 : 1, onTap: fn() { press(l) }) { ui.text(l.upper(), size: 17, weight: "semibold", color: k[l] == null ? "text" : "white") } }
+                        }
+                    }
+                }
+            } else {
+                ui.text(state == "won" ? "Well done!" : "It was ${answer.upper()}", size: 24, weight: "bold")
+                ui.text("${stats.won} of ${stats.played} won, streak ${stats.streak}, best ${stats.best}", color: "muted")
+                ui.button("Next word", start)
+            }
+        }
+    }
+})

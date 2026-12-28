@@ -1,0 +1,22 @@
+{
+  "id": "mellors.appbuilder",
+  "name": "App Builder",
+  "version": "1.0.0",
+  "author": "Mellors",
+  "summary": "Build real apps by stacking blocks.",
+  "category": "Developer",
+  "description": "Make apps the way you make shortcuts: add screens, buttons and steps, and fill in the blanks. App Builder writes the Mellorix for you, runs your app, and saves it as an .mlx file or an .mgapp you can share. Includes blocks for everything apps can do in Grid OS, and ready-made examples to start from.",
+  "icon": {
+    "symbol": "square.stack.3d.up.fill",
+    "colors": [
+      "#FF5E8A",
+      "#7A4DFF"
+    ]
+  },
+  "permissions": [
+    "installer.install",
+    "fs.write",
+    "fs.read",
+    "system.clipboard"
+  ]
+}

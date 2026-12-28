@@ -1,0 +1,700 @@
+// App Builder. Projects are plain maps, edited here block by block. writer.mlx turns them into Mellorix.
+use system, files, fs, apps, installer, popups, ui
+
+import "catalog.mlx" as c
+import "writer.mlx" as w
+import "examples.mlx" as examples
+
+var p = null            // The open project.
+var past = []           // Earlier versions as JSON, for Undo.
+var last = ""
+var saving = null
+
+// Projects on disk
+
+fn stored() {
+    if !files.exists("projects") { return [] }
+    return files.list("projects").sort(fn(f) => -f.modified).map(fn(f) { try { return json.parse(files.read(f.path)) } catch { return null } }).filter(fn(q) => q?.screens != null)
+}
+fn saveNow() {
+    if p == null { return }
+    let now = json.stringify(p)
+    if now == last { return }
+    if last != "" { past.push(last); past = past.slice(-40) }
+    last = now
+    files.write("projects/${p.id}.json", now)
+}
+// Called after every change. Waits a moment, so typing does not save every letter.
+fn touched() { system.cancel(saving); saving = system.after(500, saveNow) }
+fn undo() {
+    saveNow()
+    if past.length == 0 { popups.toast("Nothing to undo"); return }
+    last = past.pop()
+    p = json.parse(last)
+    files.write("projects/${p.id}.json", last)
+}
+system.on("background", saveNow)
+
+fn attempt(action) { try { return action() } catch e { popups.alert("That did not work", e.message); return null } }
+fn askName(title, value = "") => popups.prompt(title, value: value)?.trim() || null
+
+// Words for things
+
+fn found(list, id) => list.find(fn(x) => x.id == id)
+fn nameOf(list, id) => found(list, id)?.name ?? "Choose"
+fn describe(v, ctx, short = true) {
+    let d = fn(x) => describe(x, ctx)
+    if v == null { return "Nothing" }
+    return match v.t {
+        "text" => v.v == "" ? "Empty" : "“${str(v.v)}”"
+        "num" => str(v.v)
+        "bool" => v.v ? "Yes" : "No"
+        "var" => nameOf(p.vars, v.id)
+        "local" => found(ctx.locals, v.id)?.name ?? "Not available here"
+        "join" => v.items.map(d).join(" & ")
+        "sum" => "${d(v.a)} ${v.op == "*" ? "×" : v.op == "/" ? "÷" : v.op} ${d(v.b)}"
+        "check" => "${d(v.a)} ${c.checks[v.op]}" + (v.op in c.oneSided ? "" : " ${d(v.b)}")
+        "list" => v.items.length == 0 ? "Empty list" : "List: ${v.items.map(d).join(", ")}"
+        "group" => v.pairs.length == 0 ? "Empty group" : "Group: ${v.pairs.map(fn(q) => q[0]).join(", ")}"
+        "tool" => v.name == "field" ? "${d(v.args[0])} › ${v.args[1]?.v ?? "?"}" : c.tools[v.name][0] + (v.args.length > 0 ? " (${v.args.map(fn(a, i) => describe(a, withLocals(ctx, [[v.id, "Item"]]))).join(", ")})" : "")
+        "call" => v.name
+        "run" => "Result of ${nameOf(p.actions, v.id)}"
+        "code" => "My code"
+        _ => "Nothing"
+    }
+}
+fn cut(t, n = 90) => t.length > n ? t.slice(0, n) + "…" : t
+
+// Where an edit happens decides what is on offer.
+fn place(kind, locals = []) => {kind, locals, loop: false}
+fn withLocals(ctx, list, loop = null, kind = null) => {kind: kind ?? ctx.kind, loop: loop ?? ctx.loop, locals: ctx.locals.concat(list.map(fn(l) => {id: l[0], name: l[1]}))}
+
+// A copy with new ids, so a duplicate never shares names with the original.
+fn clone(x) {
+    var t = json.stringify(x)
+    let ids = []
+    fn walk(q) { if q is "list" { for y in q { walk(y) } } else if q is "map" { if (q.kind != null || q.t == "tool" || q.t == "do") && q.id != null { ids.push(q.id) }; for y in q.values() { walk(y) } } }
+    walk(x)
+    for id in ids { t = t.replace(id, random.id()) }
+    return json.parse(t)
+}
+fn uses(id) => json.stringify(p).split(id).length - 2
+fn removeSafely(list, x, what) {
+    let n = uses(x.id)
+    if n > 0 { popups.alert("${x.name} is still used", "It is used in ${n} place${n == 1 ? "" : "s"}. Change ${n == 1 ? "that" : "those"} first, so nothing breaks."); return false }
+    if !popups.confirm("Delete ${what} ${x.name}?", ok: "Delete", danger: true) { return false }
+    list.remove(x)
+    touched()
+    return true
+}
+
+// Choosing things
+
+fn chooseVariable(set, kind = null) {
+    let i = popups.choose("Variable", p.vars.map(fn(v) => v.name).concat(["New variable…"]))
+    if i == null { return }
+    if i < p.vars.length { set(p.vars[i].id) } else { let v = newVariable(kind); if v != null { set(v.id) } }
+    touched()
+}
+fn newVariable(kind = null) {
+    let name = askName("Name of the variable")
+    if name == null { return null }
+    let kinds = ["text", "number", "yes or no", "list", "group"]
+    var k = kind
+    if k == null { let i = popups.choose("What will it hold?", ["Text", "A number", "Yes or no", "A list", "A group of details"]); if i == null { return null }; k = kinds[i] }
+    let v = c.newVariable(name, k)
+    p.vars.push(v)
+    touched()
+    return v
+}
+fn chooseFrom(title, list, set, make) {
+    let i = popups.choose(title, list.map(fn(x) => x.name).concat(["New…"]))
+    if i == null { return }
+    let x = i < list.length ? list[i] : make()
+    if x != null { set(x); touched() }
+}
+fn newAction() { let n = askName("Name of the action"); if n == null { return null }; let a = {id: random.id(), name: n, params: [], steps: []}; p.actions.push(a); return a }
+fn newPiece() { let n = askName("Name of the part"); if n == null { return null }; let a = {id: random.id(), name: n, params: [], parts: []}; p.pieces.push(a); return a }
+fn newScreen() { let n = askName("Name of the screen"); if n == null { return null }; let s = c.newScreen(n); p.screens.push(s); return s }
+fn chooseColor(set) {
+    let i = popups.choose("Color", c.colors.concat(["My own, like #FF8800"]))
+    if i == null { return }
+    if i < c.colors.length { set(c.colors[i]) } else {
+        let h = popups.prompt("Color", "Six digits or letters A to F after #", "#")
+        if h == null { return }
+        if h.trim().test("^#[0-9A-Fa-f]{6}$") { set(h.trim()) } else { popups.alert("That is not a color", "Write it like #FF8800.") }
+    }
+    touched()
+}
+fn chooseSymbol(set, none = true) {
+    ui.push(view() {
+        ui.screen("Symbol") {
+            if none { ui.button("No symbol", fn() { set(""); touched(); ui.pop() }, kind: "tinted") }
+            ui.grid(5, gap: 10) { for s in c.symbols { ui.stack(key: s, height: 58, width: "fill", radius: 12, bg: "card", onTap: fn() { set(s); touched(); ui.pop() }) { ui.icon(s, size: 24) } } }
+        }
+    })
+}
+
+// Editing a value. `o[k]` is where it lives.
+
+fn edit(o, k, title, ctx) { ui.push(view() { ValueScreen(o, k, title, ctx) }) }
+
+view Chip(label, o, k, ctx, extra = null) {
+    ui.row(padding: 10, gap: 8, radius: 10, bg: "fill", onTap: fn() { edit(o, k, label, extra ?? ctx) }) {
+        ui.text(label, size: 13, color: "muted")
+        ui.text(cut(describe(o[k], extra ?? ctx)), size: 14, weight: "semibold", color: "accent", width: "fill", align: "right", lines: 3)
+    }
+}
+view ValueScreen(o, k, title, ctx) {
+    let v = o[k]
+    let become = fn(x) { o[k] = x; touched() }
+    // Changing "3" into a calculation keeps the 3 as its first number.
+    let keep = v == null || v.t == "none" || (v.t == "text" && v.v == "") ? null : v
+    ui.screen(title) {
+        ui.card {
+            ui.text("Now", size: 13, color: "muted")
+            ValueEditor(o, k, ctx)
+        }
+        if ctx.kind != "start" && (ctx.locals.length > 0 || p.vars.length > 0) {
+            ui.section("Use a variable") {
+                for l in ctx.locals { ui.item(l.name, fn() { become(c.local(l.id)) }, key: l.id, symbol: "arrow.turn.down.right", color: "teal", value: v?.t == "local" && v.id == l.id ? "✓" : null) }
+                for x in p.vars { ui.item(x.name, fn() { become(c.variable(x.id)) }, key: x.id, symbol: "cube.fill", color: "orange", subtitle: x.kind, value: v?.t == "var" && v.id == x.id ? "✓" : null) }
+                ui.item("New variable", fn() { let x = newVariable(); if x != null { become(c.variable(x.id)) } }, symbol: "plus", color: "gray")
+            }
+        }
+        ui.section("Use something else") {
+            ui.item("Text", fn() { become(c.text(v?.t == "num" ? str(v.v) : "")) }, symbol: "textformat", color: "blue")
+            ui.item("Number", fn() { become(c.number(v?.t == "text" ? num(v.v, 0) : 0)) }, symbol: "number", color: "blue")
+            ui.item("Yes or no", fn() { become(c.yes(true)) }, symbol: "switch.2", color: "blue")
+            ui.item("Text with values in it", fn() { become(c.join([keep ?? c.text(""), c.text("")])) }, symbol: "text.append", color: "indigo", subtitle: "Puts several values after each other")
+            ui.item("Calculation", fn() { become(c.sum("+", keep ?? c.number(0), c.number(1))) }, symbol: "plus.forwardslash.minus", color: "indigo")
+            ui.item("Comparison", fn() { become(c.check("same", keep ?? c.text(""), c.text(""))) }, symbol: "equal.square.fill", color: "indigo", subtitle: "Yes or no, as for If")
+            ui.item("Tool", fn() { chooseTool(become, keep) }, symbol: "wand.and.stars", color: "purple", subtitle: "Round, sort, random, dates and ${c.tools.size() - 4} more", chevron: true)
+            ui.item("List", fn() { become(c.listOf(keep == null ? [] : [keep])) }, symbol: "list.bullet", color: "yellow")
+            ui.item("Group of details", fn() { become(c.group([["name", keep ?? c.text("")]])) }, symbol: "tag.fill", color: "yellow", subtitle: "Such as a name, a price and a date")
+            if ctx.kind != "start" {
+                ui.item("Result of my action", fn() { chooseFrom("Action", p.actions, fn(a) { become({t: "run", id: a.id, args: {}}) }, newAction) }, symbol: "play.rectangle.fill", color: "purple")
+                ui.item("Any Grid OS function", fn() { chooseFunction(become, ctx) }, symbol: "function", color: "purple", chevron: true)
+                ui.item("My own Mellorix", fn() { become({t: "code", id: random.id(), v: "1 + 1"}) }, symbol: "curlybraces", color: "gray")
+            }
+            ui.item("Nothing", fn() { become(c.none()) }, symbol: "nosign", color: "gray")
+        }
+    }
+}
+view ValueEditor(o, k, ctx) {
+    let v = o[k]
+    let kind = v?.t ?? "none"
+    if kind == "text" { ui.editor(str(v.v), fn(x) { v.v = x; touched() }, height: 90, placeholder: "Type here") } else if kind == "num" {
+        ui.row(gap: 8) {
+            ui.input(str(v.v), fn(x) { v.v = x.replace(",", "."); touched() }, keyboard: "number", size: 22)
+            ui.button("−", fn() { v.v = num(v.v, 0) - 1; touched() }, small: true, kind: "tinted")
+            ui.button("+", fn() { v.v = num(v.v, 0) + 1; touched() }, small: true, kind: "tinted")
+            ui.button("±", fn() { v.v = -num(v.v, 0); touched() }, small: true, kind: "tinted")
+        }
+    } else if kind == "bool" { ui.picker(v.v, [{value: true, label: "Yes"}, {value: false, label: "No"}], fn(x) { v.v = x; touched() }, style: "segments") } else if kind == "sum" || kind == "check" {
+        Chip(kind == "sum" ? "First" : "Value", v, "a", ctx)
+        ui.picker(v.op, (kind == "sum" ? c.sums : c.checks).entries().map(fn(e) => {value: e[0], label: e[1]}), fn(x) { v.op = x; touched() })
+        if !(v.op in c.oneSided) { Chip(kind == "sum" ? "Second" : "Compare with", v, "b", ctx) }
+    } else if kind == "join" || kind == "list" {
+        for i, x in v.items {
+            ui.row(gap: 6, key: "${i}") {
+                ui.column(width: "fill") { Chip("${i + 1}", v.items, i, ctx) }
+                if i > 0 { ui.button("", fn() { let y = v.items.removeAt(i); v.items.insert(i - 1, y); touched() }, symbol: "arrow.up", small: true, kind: "plain") }
+                ui.button("", fn() { v.items.removeAt(i); touched() }, symbol: "minus.circle.fill", small: true, kind: "plain", color: "red")
+            }
+        }
+        ui.button(kind == "join" ? "Add text or value" : "Add item", fn() { v.items.push(v.items.length > 0 && kind == "list" ? clone(v.items.last) : c.text("")); touched() }, symbol: "plus", small: true, kind: "tinted")
+    } else if kind == "group" {
+        for i, q in v.pairs {
+            ui.column(gap: 4, key: "${i}") {
+                ui.row(gap: 6) {
+                    ui.input(q[0], fn(x) { q[0] = x; touched() }, placeholder: "Detail", size: 14)
+                    ui.button("", fn() { v.pairs.removeAt(i); touched() }, symbol: "minus.circle.fill", small: true, kind: "plain", color: "red")
+                }
+                Chip("is", q, 1, ctx)
+            }
+        }
+        ui.button("Add detail", fn() { v.pairs.push(["detail ${v.pairs.length + 1}", c.text("")]); touched() }, symbol: "plus", small: true, kind: "tinted")
+    } else if kind == "tool" {
+        ui.text(c.tools[v.name][0], weight: "semibold")
+        for i, a in c.tools[v.name].slice(3) {
+            if a[1].startsWith("choice") { ui.row { ui.text(a[0], size: 14, color: "muted"); ui.spacer(); ui.picker(v.args[i]?.v, a[1].split(":")[1].split(","), fn(x) { v.args[i] = c.text(x); touched() }) } } else { Chip(a[0], v.args, i, ctx, a[1] == "each" ? withLocals(ctx, [[v.id, "Item"]]) : null) }
+        }
+    } else if kind == "call" { FunctionEditor(v, ctx) } else if kind == "run" { RunEditor(v, p.actions, ctx) } else if kind == "code" {
+        ui.text(v.v, mono: true, size: 13)
+        ui.button("Edit code", fn() { editCode(v, "v") }, small: true, kind: "tinted")
+    } else { ui.text(cut(describe(v, ctx)), size: 20, weight: "semibold") }
+}
+view FunctionEditor(v, ctx) {
+    let f = w.functions[v.name]
+    if f == null { ui.text("Choose a function", color: "muted"); return }
+    ui.text(f.name, mono: true, weight: "semibold")
+    ui.text(f.doc.replace("`", ""), size: 13, color: "muted")
+    for q in f.params {
+        if c.callbacks.has(q.name) {
+            let gives = c.given[f.name] ?? c.callbacks[q.name]
+            let a = v.args[q.name]
+            ui.item("Then do", fn() {
+                if v.args[q.name] == null { v.args[q.name] = {t: "do", id: random.id(), steps: []} }
+                let d = v.args[q.name]
+                editSteps(d.steps, withLocals(ctx, gives.map(fn(g, i) => ["${d.id}${i}", g]), false, "steps"), "Then do")
+            }, key: q.name, value: "${a?.steps?.length ?? 0} steps", chevron: true)
+        } else { Chip(q.name + (q.optional ? " (optional)" : ""), v.args, q.name, ctx) }
+    }
+}
+view RunEditor(v, list, ctx) {
+    let a = found(list, v.id)
+    ui.text(a?.name ?? "This was deleted", weight: "semibold")
+    if v.args == null { v.args = {} }
+    for q in a?.params ?? [] { Chip(q.name, v.args, q.id, ctx) }
+}
+fn chooseTool(become, first) {
+    var query = ""
+    ui.push(view() {
+        ui.screen("Tools", search: query, onSearch: fn(x) { query = x }) {
+            for g in c.tools.values().map(fn(t) => t[1]).unique() {
+                let list = c.tools.entries().filter(fn(e) => e[1][1] == g && e[1][0].lower().contains(query.lower()))
+                if list.length > 0 {
+                    ui.section(g) { for e in list { ui.item(e[1][0], fn() {
+                        let t = c.newTool(e[0])
+                        if first != null && t.args.length > 0 && !(c.tools[e[0]][3][1].startsWith("choice")) { t.args[0] = first }
+                        become(t)
+                        ui.pop()
+                    }, key: e[0], subtitle: e[1].slice(3).map(fn(a) => a[0]).join(", ")) } }
+                }
+            }
+        }
+    })
+}
+fn chooseFunction(set, ctx) {
+    var query = ""
+    ui.push(view() {
+        ui.screen("Grid OS functions", search: query, onSearch: fn(x) { query = x }) {
+            let list = w.functions.values().filter(fn(f) => (f.name + " " + f.doc).lower().contains(query.lower()) && (ctx.kind == "steps" || !c.waits(f.name)))
+            if ctx.kind != "steps" { ui.text("Screens can only use functions that give an answer at once.", size: 13, color: "muted") }
+            for g in list.map(fn(f) => f.name.split(".").first).unique() {
+                ui.section(g) { for f in list { if f.name.startsWith(g + ".") { ui.item(f.name.split(".").last, fn() { set(c.call(f.name)); touched(); ui.pop() }, key: f.name, subtitle: f.doc.replace("`", "")) } } }
+            }
+        }
+    })
+}
+// Own code is only accepted when the whole app still compiles with it.
+fn editCode(o, k, whole = false) {
+    var typed = str(o[k] ?? "")
+    ui.push(view() {
+        ui.screen("My own Mellorix", scroll: false, actions: [{title: "Use", action: fn() {
+            let old = o[k]
+            o[k] = typed
+            let e = attempt(fn() => w.mistake(p))
+            if e != null { o[k] = old; popups.alert("There is a mistake in this code", e.message + "\n\nYour app keeps the code it had."); return }
+            touched()
+            ui.pop()
+        }}]) {
+            ui.code(typed, fn(x) { typed = x }, grow: true)
+            ui.text(p.vars.length == 0 ? "This code is checked before it is used." : "Your variables: ${codeNames()}", size: 13, color: "muted", padding: 10)
+        }
+    })
+}
+fn codeNames() { w.prepareNames(p); return p.vars.map(fn(v) => w.names[v.id]).join(", ") }
+
+// One input of a step or part
+
+view Field(o, spec, ctx) {
+    let k = spec[0]
+    let label = spec[1]
+    let sort = spec[2]
+    let line = fn(value, action) => ui.row(padding: 10, gap: 8, radius: 10, bg: "fill", onTap: action) { ui.text(label, size: 13, color: "muted"); ui.spacer(); ui.text(value, size: 14, weight: "semibold", color: "accent") }
+    if sort == "value" { Chip(label, o, k, ctx) } else if sort == "var" { line(nameOf(p.vars, o[k]), fn() { chooseVariable(fn(id) { o[k] = id }) }) } else if sort.startsWith("choice") {
+        ui.row(padding: 4) { ui.text(label, size: 13, color: "muted"); ui.spacer(); ui.picker(o[k], sort.split(":")[1].split(","), fn(x) { o[k] = x; touched() }) }
+    } else if sort == "color" {
+        ui.row(padding: 10, gap: 8, radius: 10, bg: "fill", onTap: fn() { chooseColor(fn(x) { o[k] = x }) }) { ui.text(label, size: 13, color: "muted"); ui.spacer(); ui.text(o[k] ?? "Choose", size: 14, weight: "semibold"); ui.stack(width: 22, height: 22, radius: 11, bg: o[k] ?? "gray", border: "gray") {} }
+    } else if sort == "symbol" {
+        ui.row(padding: 10, gap: 8, radius: 10, bg: "fill", onTap: fn() { chooseSymbol(fn(x) { o[k] = x }) }) { ui.text(label, size: 13, color: "muted"); ui.spacer(); if o[k] { ui.icon(o[k], size: 18, color: "accent") } else { ui.text("None", size: 14) } }
+    } else if sort == "screen" { line(nameOf(p.screens, o[k]), fn() { chooseFrom("Screen", p.screens, fn(s) { o[k] = s.id }, newScreen) }) } else if sort == "action" || sort == "piece" {
+        let list = sort == "action" ? p.actions : p.pieces
+        line(nameOf(list, o[k]?.id), fn() { chooseFrom(label, list, fn(a) { o[k] = {t: "run", id: a.id, args: {}} }, sort == "action" ? newAction : newPiece) })
+        for q in found(list, o[k]?.id)?.params ?? [] { Chip(q.name, o[k].args, q.id, ctx) }
+    } else if sort == "words" { ui.input(o[k] ?? "", fn(x) { o[k] = x; touched() }, placeholder: label) } else if sort == "call" {
+        line(o[k]?.name ?? "Choose", fn() { chooseFunction(fn(x) { o[k] = x }, ctx) })
+        if o[k] != null { FunctionEditor(o[k], ctx) }
+    } else if sort == "code" {
+        ui.text(cut(str(o[k] ?? ""), 200), mono: true, size: 12)
+        ui.button("Edit code", fn() { editCode(o, k) }, small: true, kind: "tinted")
+    }
+}
+
+// Lists of steps and parts share these actions.
+fn options(list, i, title, add) {
+    match popups.choose(title, ["Move up", "Move down", "Duplicate", "Add one before this", "Delete"]) {
+        0 => { if i > 0 { let x = list.removeAt(i); list.insert(i - 1, x) } }
+        1 => { if i < list.length - 1 { let x = list.removeAt(i); list.insert(i + 1, x) } }
+        2 => { list.insert(i + 1, clone(list[i])) }
+        3 => { add(i) }
+        4 => { list.removeAt(i) }
+    }
+    touched()
+}
+view Tile(symbol, color, size = 28) { ui.stack(width: size, height: size, radius: size * 0.28, bg: color) { ui.icon(symbol, size: size * 0.5, color: "white") } }
+
+// Steps
+
+// The names a step gives to the steps inside it.
+fn bodyPlace(s, key, ctx) {
+    if s.kind == "repeat" { return withLocals(ctx, [[s.id, "Count"]], true) }
+    if s.kind == "each" { return withLocals(ctx, [[s.id, "Item"], [s.id + "n", "Position"]], true) }
+    if s.kind == "while" { return withLocals(ctx, [], true) }
+    if s.kind == "try" && key == "other" { return withLocals(ctx, [[s.id, "Problem"]]) }
+    if s.kind in ["fetch", "send"] { return withLocals(ctx, key == "body" ? [[s.id, "Full answer"]] : [[s.id + "p", "Problem"]], false, "steps") }
+    if s.kind in ["after", "timer"] { return withLocals(ctx, [], false, "steps") }
+    return ctx
+}
+view Steps(list, ctx, depth = 0) {
+    for i, s in list {
+        let spec = c.stepSpec(s)
+        ui.column(key: s.id, gap: 8, padding: 12, radius: 14, bg: depth % 2 == 0 ? "card" : "bg") {
+            ui.row(gap: 10) {
+                Tile(spec[1], spec[2])
+                ui.text(spec[0], weight: "semibold", width: "fill", lines: 1)
+                ui.button("", fn() { options(list, i, spec[0], fn(n) { addStep(list, ctx, n) }) }, symbol: "ellipsis", kind: "plain", small: true)
+            }
+            for f in spec[4] { Field(s.f, f, ctx) }
+            for b in spec.slice(5) {
+                if s[b[0]] != null {
+                    ui.text(b[1], size: 13, weight: "semibold", color: "muted")
+                    ui.column(gap: 8, padding: 6) { Steps(s[b[0]], bodyPlace(s, b[0], ctx), depth + 1) }
+                }
+            }
+        }
+    }
+    ui.button("Add step", fn() { addStep(list, ctx) }, symbol: "plus", small: true, kind: "tinted")
+}
+fn editSteps(list, ctx, title) {
+    ui.push(view() {
+        ui.screen(title) {
+            if ctx.locals.length > 0 && list.length == 0 { ui.text("Here you can use: ${ctx.locals.map(fn(l) => l.name).join(", ")}", size: 14, color: "muted") }
+            Steps(list, ctx)
+        }
+    })
+}
+fn addStep(list, ctx, at = null) {
+    var query = ""
+    ui.push(view() {
+        ui.screen("Add a step", search: query, onSearch: fn(x) { query = x }) {
+            let pick = fn(table, kind, isDraw) {
+                let s = isDraw ? c.newDraw(kind) : c.newStep(kind)
+                list.insert(at ?? list.length, s)
+                system.haptic("light")
+                touched()
+                ui.pop()
+            }
+            let show = fn(table, isDraw) {
+                let hits = table.entries().filter(fn(e) => (e[1][0] + " " + e[1][3]).lower().contains(query.lower()) && (ctx.loop || !(e[0] in ["break", "continue"])))
+                return view() { for g in hits.map(fn(e) => e[1][3]).unique() { ui.section(g) { for e in hits { if e[1][3] == g { ui.item(e[1][0], fn() { pick(table, e[0], isDraw) }, key: e[0], symbol: e[1][1], color: e[1][2]) } } } } }
+            }
+            if ctx.kind == "draw" { show(c.drawSteps, true)() }
+            show(c.steps, false)()
+        }
+    })
+}
+
+// Screen parts
+
+fn partPlace(q, ctx) => q.kind == "each" ? withLocals(ctx, [[q.id, "Item"], [q.id + "n", "Position"]]) : ctx
+fn summary(q, ctx) {
+    let first = c.parts[q.kind][4][0]
+    if first == null { return "" }
+    let v = q.f[first[0]]
+    return match first[2] { "value" => describe(v, ctx), "var" => nameOf(p.vars, v), "piece" => nameOf(p.pieces, v?.id), "code" => "", _ => str(v ?? "") }
+}
+view Parts(list, ctx, depth = 0) {
+    for i, q in list {
+        let spec = c.parts[q.kind]
+        ui.column(key: q.id, gap: 8, padding: 10, radius: 14, bg: depth % 2 == 0 ? "card" : "bg") {
+            ui.row(gap: 10, onTap: fn() { editPart(q, ctx) }) {
+                Tile(spec[1], spec[2])
+                ui.column(gap: 1, width: "fill") {
+                    ui.text(spec[0], weight: "semibold", lines: 1)
+                    let about = cut(summary(q, ctx), 70)
+                    if about { ui.text(about, size: 13, color: "muted", lines: 1) }
+                }
+                let steps = q.on.values().map(fn(s) => s.length).sum()
+                if steps > 0 { ui.icon("bolt.fill", size: 12, color: "orange"); ui.text(steps, size: 13, color: "muted") }
+                ui.button("", fn() { options(list, i, spec[0], fn(n) { addPart(list, ctx, n) }) }, symbol: "ellipsis", kind: "plain", small: true)
+            }
+            if q.parts != null { ui.column(gap: 8, padding: 4) { Parts(q.parts, partPlace(q, ctx), depth + 1) } }
+            if q.other != null { ui.text("Otherwise", size: 13, weight: "semibold", color: "muted"); ui.column(gap: 8, padding: 4) { Parts(q.other, ctx, depth + 1) } }
+        }
+    }
+    ui.button("Add part", fn() { addPart(list, ctx) }, symbol: "plus", small: true, kind: "tinted")
+}
+fn addPart(list, ctx, at = null) {
+    var query = ""
+    ui.push(view() {
+        ui.screen("Add a part", search: query, onSearch: fn(x) { query = x }) {
+            let hits = c.parts.entries().filter(fn(e) => (e[1][0] + " " + e[1][3]).lower().contains(query.lower()) && !(ctx.kind == "piece" && e[0] in ["use", "toolbar"]))
+            for g in hits.map(fn(e) => e[1][3]).unique() {
+                ui.section(g) { for e in hits { if e[1][3] == g { ui.item(e[1][0], fn() {
+                    let q = c.newPart(e[0])
+                    list.insert(at ?? list.length, q)
+                    system.haptic("light")
+                    touched()
+                    ui.pop()
+                    if e[1][4].length > 0 { editPart(q, ctx) }
+                }, key: e[0], symbol: e[1][1], color: e[1][2]) } } }
+            }
+        }
+    })
+}
+fn eventPlace(q, name, ctx) {
+    let extra = match q.kind + "." + name { "canvas.touch" => [[q.id + "t", "Touch"]], "html.message" => [[q.id + "m", "Message"]], _ => [] }
+    return withLocals(ctx, extra, false, name == "draw" ? "draw" : "steps")
+}
+fn editPart(q, ctx) {
+    ui.push(view() {
+        let spec = c.parts[q.kind]
+        ui.screen(spec[0]) {
+            if spec[4].length > 0 { ui.card { for f in spec[4] { Field(q.f, f, ctx) } } }
+            if (spec[5] ?? []).length > 0 {
+                ui.section("What it does") {
+                    for e in spec[5] { ui.item(e[1], fn() { editSteps(q.on[e[0]], eventPlace(q, e[0], ctx), e[1]) }, key: e[0], symbol: "bolt.fill", color: "orange", value: "${q.on[e[0]].length} step${q.on[e[0]].length == 1 ? "" : "s"}", chevron: true) }
+                }
+            }
+            if q.kind == "canvas" { ui.text("Touch has the details x, y and type (down, move or up).", size: 13, color: "muted") }
+            if !(q.kind in ["if", "each", "use", "own", "toolbar", "spinner", "empty", "divider", "spacer", "scroll"]) {
+                ui.section("Style") {
+                    for s in c.styles {
+                        if q.style.has(s[0]) {
+                            ui.row(key: s[0], gap: 6, padding: 8) {
+                                ui.column(width: "fill") { Field(q.style, s, ctx) }
+                                ui.button("", fn() { q.style.delete(s[0]); touched() }, symbol: "minus.circle.fill", small: true, kind: "plain", color: "red")
+                            }
+                        }
+                    }
+                    ui.item("Add style", fn() {
+                        let left = c.styles.filter(fn(s) => !q.style.has(s[0]))
+                        let i = popups.choose("Style", left.map(fn(s) => s[1]))
+                        if i != null { q.style[left[i][0]] = left[i][2] == "value" ? c.start(left[i][3]) : left[i][3]; touched() }
+                    }, symbol: "paintbrush.fill", color: "pink")
+                }
+            }
+            if q.parts != null { ui.text("Inside", weight: "semibold"); Parts(q.parts, partPlace(q, ctx)) }
+            if q.other != null { ui.text("Otherwise", weight: "semibold"); Parts(q.other, ctx) }
+        }
+    })
+}
+
+// The parts of a project
+
+fn openScreen(s) {
+    let ctx = place("screen", [{id: s.id, name: "Given item"}])
+    ui.push(view() {
+        ui.screen(s.name, actions: [{symbol: "play.fill", title: "Run", action: run}]) {
+            ui.card {
+                Chip("Title", s, "title", ctx)
+                ui.item("Large title") { ui.toggle(s.large, fn(x) { s.large = x; touched() }) }
+                ui.item("Scrolls") { ui.toggle(s.scroll, fn(x) { s.scroll = x; touched() }) }
+            }
+            Parts(s.parts, ctx)
+            ui.button("Rename", fn() { let n = askName("Name", s.name); if n != null { s.name = n; touched() } }, kind: "plain")
+            if p.screens[0].id != s.id { ui.button("Delete screen", fn() { if removeSafely(p.screens, s, "screen") { ui.pop() } }, kind: "plain", danger: true) }
+        }
+    })
+}
+view Inputs(a, ctx) {
+    ui.section("Inputs", footer: "Values this is given each time it is used.") {
+        for i, q in a.params { ui.item(q.name, key: q.id) { ui.button("", fn() { if uses(q.id) > 0 { popups.alert("${q.name} is still used", "Change that first.") } else { a.params.removeAt(i); touched() } }, symbol: "minus.circle.fill", small: true, kind: "plain", color: "red") } }
+        ui.item("Add input", fn() { let n = askName("Name of the input"); if n != null { a.params.push({id: random.id(), name: n}); touched() } }, symbol: "plus", color: "gray")
+    }
+}
+fn openAction(a) {
+    ui.push(view() {
+        let ctx = place("steps", a.params)
+        ui.screen(a.name) {
+            Inputs(a, ctx)
+            Steps(a.steps, ctx)
+            ui.button("Rename", fn() { let n = askName("Name", a.name); if n != null { a.name = n; touched() } }, kind: "plain")
+            ui.button("Delete action", fn() { if removeSafely(p.actions, a, "action") { ui.pop() } }, kind: "plain", danger: true)
+        }
+    })
+}
+fn openPiece(a) {
+    ui.push(view() {
+        let ctx = place("piece", a.params)
+        ui.screen(a.name) {
+            Inputs(a, ctx)
+            Parts(a.parts, ctx)
+            ui.button("Rename", fn() { let n = askName("Name", a.name); if n != null { a.name = n; touched() } }, kind: "plain")
+            ui.button("Delete part", fn() { if removeSafely(p.pieces, a, "part") { ui.pop() } }, kind: "plain", danger: true)
+        }
+    })
+}
+fn openVariable(v) {
+    ui.push(view() {
+        ui.screen(v.name) {
+            ui.card {
+                ui.row { ui.text("Holds"); ui.spacer(); ui.picker(v.kind, ["text", "number", "yes or no", "list", "group"], fn(x) { v.kind = x; v.start = c.newVariable("", x).start; touched() }) }
+                Chip("Starts as", v, "start", place("start"))
+                ui.item("Keep after closing", subtitle: "Saved in the app's own files") { ui.toggle(v.keep, fn(x) { v.keep = x; touched() }) }
+            }
+            ui.text("Used in ${uses(v.id)} place${uses(v.id) == 1 ? "" : "s"}.", color: "muted", size: 14)
+            ui.button("Rename", fn() { let n = askName("Name", v.name); if n != null { v.name = n; touched() } }, kind: "plain")
+            ui.button("Delete variable", fn() { if removeSafely(p.vars, v, "variable") { ui.pop() } }, kind: "plain", danger: true)
+        }
+    })
+}
+fn openEvent(kind) {
+    var e = p.events.find(fn(x) => x.kind == kind)
+    if e == null { e = {id: random.id(), kind, value: c.start(c.events[kind][3]?.last ?? "none"), steps: []}; p.events.push(e) }
+    let spec = c.events[kind]
+    let ctx = place("steps", kind == "frame" ? [{id: e.id, name: "Seconds passed"}] : [])
+    ui.push(view() {
+        ui.screen(spec[0]) {
+            if spec[3] != null { ui.card { Chip(spec[3][1], e, "value", place("start")) } }
+            if kind == "frame" { ui.text("For games and animations. Move things by a speed times Seconds passed.", size: 14, color: "muted") }
+            Steps(e.steps, ctx)
+        }
+    })
+}
+
+// Making files
+
+fn written() {
+    saveNow()
+    let r = w.write(p)
+    // This cannot happen with blocks. The check is here so that a broken file can never leave App Builder.
+    if apps.check(r.code) != null { throw "App Builder made a mistake. Please report it." }
+    if r.left > 0 { popups.toast("${r.left} piece${r.left == 1 ? "" : "s"} of your own code did not work and was left out") }
+    return r.code
+}
+fn fileName(end) => (p.name.matches("[A-Za-z0-9]+").map(fn(m) => m[0]).join("-") || "app") + end
+fn pack(path) {
+    let code = written()
+    p.build += 1
+    let dir = "build/${p.id}"
+    files.remove(dir)
+    files.write("${dir}/manifest.json", json.stringify(w.manifest(p, code), true))
+    files.write("${dir}/main.mlx", code)
+    installer.pack(files.path(dir), path)
+    saveNow()
+    return path
+}
+fn run() {
+    attempt(fn() {
+        let path = pack("/Home/Downloads/" + fileName(".mgapp"))
+        let id = installer.install(path)
+        if id != null { system.haptic("success"); apps.launch(id) }
+    })
+}
+fn exportApp() {
+    attempt(fn() {
+        let path = pack("/Home/Downloads/" + fileName(".mgapp"))
+        system.haptic("success")
+        match popups.choose("${p.name} is ready", ["Install", "Send to iOS"], "Saved in Downloads as ${path.split("/").last}") {
+            0 => { let id = installer.install(path); if id != null { apps.launch(id) } }
+            1 => { fs.exportToIOS(path) }
+        }
+    })
+}
+fn exportCode() {
+    attempt(fn() {
+        let path = "/Home/Scripts/" + fileName(".mlx")
+        fs.write(path, written())
+        system.haptic("success")
+        if popups.choose("Saved in Scripts", ["Send to iOS"], "${path.split("/").last}. Open it with the Mellorix IDE, or tap it in Files to run it.") == 0 { fs.exportToIOS(path) }
+    })
+}
+fn showCode() {
+    let code = attempt(written)
+    if code == null { return }
+    ui.push(view() { ui.screen("Mellorix", scroll: false, actions: [{symbol: "doc.on.doc", title: "Copy", action: fn() { attempt(fn() { system.copy(code); popups.toast("Copied") }) }}]) { ui.code(code, readonly: true, grow: true) } })
+}
+
+fn look() {
+    let schemes = {Pink: ["#FF5E8A", "#7A4DFF"], Blue: ["#38B6FF", "#0A5FD8"], Green: ["#4CD97B", "#0E7C45"], Orange: ["#FFB340", "#E0590B"], Purple: ["#C77DFF", "#5A189A"], Red: ["#FF6B6B", "#B3123F"], Gray: ["#A0A4AE", "#3E424B"], Black: ["#3A3A3C", "#000000"]}
+    ui.push(view() {
+        ui.screen("Icon") {
+            ui.column(align: "center", width: "fill") { ui.stack(width: 110, height: 110, radius: 25, gradient: p.colors) { ui.icon(p.symbol, size: 54, color: "white") } }
+            ui.grid(4, gap: 10) { for name, s in schemes { ui.stack(key: name, height: 54, width: "fill", radius: 14, gradient: s, border: p.colors == s ? "white" : null, onTap: fn() { p.colors = s; touched() }) {} } }
+            ui.grid(6, gap: 8) { for s in c.symbols { ui.stack(key: s, height: 48, width: "fill", radius: 12, bg: s == p.symbol ? "accent" : "card", onTap: fn() { p.symbol = s; touched() }) { ui.icon(s, size: 20, color: s == p.symbol ? "white" : "text") } } }
+        }
+    })
+}
+fn openProject(q) {
+    p = q
+    past = []
+    last = json.stringify(p)
+    files.write("projects/${p.id}.json", last)
+    ui.push(view() {
+        ui.screen(p.name, actions: [{symbol: "arrow.uturn.backward", title: "Undo", action: undo}, {symbol: "play.fill", title: "Run", action: run}]) {
+            ui.row(gap: 14) {
+                ui.stack(width: 64, height: 64, radius: 15, gradient: p.colors, onTap: look) { ui.icon(p.symbol, size: 32, color: "white") }
+                ui.column(gap: 4) {
+                    ui.text(p.name, size: 22, weight: "bold")
+                    ui.row(gap: 4) { ui.button("Rename", fn() { let n = askName("Name of the app", p.name); if n != null { p.name = n.slice(0, 40); touched() } }, kind: "tinted", small: true); ui.button("Icon", look, kind: "tinted", small: true) }
+                }
+            }
+            ui.section("Screens") {
+                for i, s in p.screens { ui.item(s.name, fn() { openScreen(s) }, key: s.id, symbol: "iphone", color: "indigo", subtitle: "${s.parts.length} part${s.parts.length == 1 ? "" : "s"}", value: i == 0 ? "First" : null, chevron: true) }
+                ui.item("Add screen", fn() { let s = newScreen(); if s != null { touched(); openScreen(s) } }, symbol: "plus", color: "gray")
+            }
+            ui.section("Variables", footer: "What your app remembers.") {
+                for v in p.vars { ui.item(v.name, fn() { openVariable(v) }, key: v.id, symbol: "cube.fill", color: "orange", subtitle: v.kind + (v.keep ? ", kept after closing" : ""), chevron: true) }
+                ui.item("Add variable", fn() { let v = newVariable(); if v != null { openVariable(v) } }, symbol: "plus", color: "gray")
+            }
+            ui.section("My actions", footer: "Steps with a name, to use in more than one place.") {
+                for a in p.actions { ui.item(a.name, fn() { openAction(a) }, key: a.id, symbol: "play.rectangle.fill", color: "purple", subtitle: "${a.steps.length} step${a.steps.length == 1 ? "" : "s"}", chevron: true) }
+                ui.item("Add action", fn() { let a = newAction(); if a != null { touched(); openAction(a) } }, symbol: "plus", color: "gray")
+            }
+            ui.section("Without a tap") {
+                for kind, e in c.events { ui.item(e[0], fn() { openEvent(kind) }, key: kind, symbol: e[1], color: e[2], value: str(p.events.find(fn(x) => x.kind == kind)?.steps?.length || ""), chevron: true) }
+            }
+            ui.section("My parts", footer: "A piece of screen to use again and again.") {
+                for a in p.pieces { ui.item(a.name, fn() { openPiece(a) }, key: a.id, symbol: "puzzlepiece.fill", color: "purple", chevron: true) }
+                ui.item("Add part", fn() { let a = newPiece(); if a != null { touched(); openPiece(a) } }, symbol: "plus", color: "gray")
+            }
+            ui.section("Finish") {
+                ui.item("Run", run, symbol: "play.fill", color: "green", subtitle: "Installs your app and opens it")
+                ui.item("Make .mgapp file", exportApp, symbol: "shippingbox.fill", color: "orange", subtitle: "An app you can install and share")
+                ui.item("Make .mlx file", exportCode, symbol: "doc.text.fill", color: "purple", subtitle: "The Mellorix code, to run or keep working on")
+                ui.item("Show the code", showCode, symbol: "curlybraces", color: "gray", chevron: true)
+                ui.item("Extra Mellorix", fn() { editCode(p, "extra") }, symbol: "chevron.left.forwardslash.chevron.right", color: "gray", subtitle: "Your own functions, types and views", chevron: true)
+            }
+            ui.button("Delete project", fn() { if popups.confirm("Delete ${p.name}?", "The installed app stays.", ok: "Delete", danger: true) { let id = p.id; system.cancel(saving); p = null; ui.pop(); files.remove("projects/${id}.json"); files.remove("build/${id}") } }, danger: true, kind: "plain")
+        }
+    })
+}
+fn create() {
+    let names = examples.all.keys()
+    let i = popups.choose("Start with", ["Empty app"].concat(names))
+    if i == null { return }
+    let name = askName("Name of the app", i == 0 ? "" : names[i - 1])
+    if name == null { return }
+    let q = i == 0 ? c.newProject(name) : examples.all[names[i - 1]]()
+    q.name = name.slice(0, 40)
+    openProject(json.parse(json.stringify(q)))
+}
+
+ui.run(view() {
+    ui.screen("App Builder", large: true, actions: [{symbol: "plus", title: "New app", action: create}]) {
+        let list = stored()
+        if list.length == 0 {
+            ui.empty("square.stack.3d.up.fill", "Build your first app", "No code needed. Start with an example and change it, or begin with an empty app.")
+            ui.button("New app", create, symbol: "plus", width: "fill")
+        } else {
+            ui.section("My apps") {
+                for q in list {
+                    ui.row(key: q.id, padding: 12, gap: 12, onTap: fn() { openProject(q) }, menu: [{title: "Duplicate", symbol: "plus.square.on.square", action: fn() { let d = json.parse(json.stringify(q)); d.id = random.id().slice(0, 8); d.name = "${q.name} copy".slice(0, 40); d.build = 0; files.write("projects/${d.id}.json", json.stringify(d)) }}]) {
+                        ui.stack(width: 46, height: 46, radius: 11, gradient: q.colors) { ui.icon(q.symbol, size: 22, color: "white") }
+                        ui.column(gap: 2, width: "fill") { ui.text(q.name, weight: "semibold"); ui.text("${q.screens.length} screen${q.screens.length == 1 ? "" : "s"}", size: 13, color: "muted") }
+                        ui.icon("chevron.right", size: 12, color: "muted")
+                    }
+                }
+            }
+        }
+        ui.section("How it works") {
+            ui.item("Screens hold parts", subtitle: "Text, buttons, lists, switches and drawings")
+            ui.item("Parts run steps", subtitle: "Tap a part to say what it should do")
+            ui.item("Variables remember", subtitle: "A text box stores what is typed in one")
+        }
+    }
+})

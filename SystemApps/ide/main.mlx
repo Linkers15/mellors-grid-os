@@ -13,6 +13,16 @@ let templates = {
 
 fn attempt(action) { try { return action() } catch e { popups.alert("That did not work", e.message); return null } }
 
+// Makes a project folder with a manifest and returns its path.
+fn newProject(name, code, permissions = []) {
+    let dir = "${root}/${name.replace("/", "-")}"
+    if fs.exists(dir) { throw "There is already a project called ${name}" }
+    let short = name.lower().matches("[a-z0-9]+").flat().join("") || "app"
+    fs.write("${dir}/manifest.json", json.stringify({id: "me.${short.matches("^[a-z].*").first?.first ?? "app" + short}", name: name.slice(0, 40), version: "1.0.0", author: settings.get("system.name"), summary: "", icon: {symbol: "star.fill", colors: ["#5E5CE6", "#BF5AF2"]}, permissions}, true))
+    fs.write("${dir}/main.mlx", code)
+    return dir
+}
+
 fn create() {
     let kinds = templates.keys().concat(["Single .mlx file"])
     let k = popups.choose("New project", kinds)
@@ -27,12 +37,7 @@ fn create() {
             return
         }
         let t = templates[kinds[k]]
-        let dir = "${root}/${name.replace("/", "-")}"
-        if fs.exists(dir) { throw "There is already a project called ${name}" }
-        let short = name.lower().matches("[a-z0-9]+").flat().join("") || "app"
-        fs.write("${dir}/manifest.json", json.stringify({id: "me.${short.matches("[a-z].*").first?.first ?? "app" + short}", name: name.slice(0, 40), version: "1.0.0", author: settings.get("system.name"), summary: "", icon: {symbol: "star.fill", colors: ["#5E5CE6", "#BF5AF2"]}, permissions: t[0]}, true))
-        fs.write("${dir}/main.mlx", t[1].replace("APP_NAME", name.replace("\"", "'")))
-        project(dir)
+        project(newProject(name, t[1].replace("APP_NAME", name.replace("\"", "'")), t[0]))
     })
 }
 
@@ -52,8 +57,103 @@ fn runCode(text, name) {
         running = apps.runSource(text, name, fn(l) { output.push({text: l}) }, fn(e) { running = null; output.push(e == null ? {text: "Finished", color: "muted"} : {text: e, color: "red"}) })
     })
 }
+
+// Every capability the project's code uses, by name. Throws if a file has a mistake.
+fn needs(dir) {
+    let used = {}
+    for f in walk(dir) {
+        if !f.name.endsWith(".mlx") { continue }
+        let text = fs.read(f.path)
+        let e = apps.check(text)
+        if e != null { throw "${f.name}, line ${e.line}: ${e.message}" }
+        for c in apps.uses(text) { used[c.capability] = c }
+    }
+    return used
+}
+
+// Adds permissions the code needs but the manifest does not list. Returns false if the user stops.
+fn fixPermissions(dir) {
+    let path = "${dir}/manifest.json"
+    let m = json.parse(fs.read(path))
+    let used = needs(dir).values()
+    let never = used.filter(fn(c) => c.user == "deny").map(fn(c) => c.title)
+    if never.length > 0 && !popups.confirm("Some parts will not work", "Apps can never use: ${never.join(", ")}. Those calls will fail.", ok: "Continue") { return false }
+    let listed = m.permissions ?? []
+    let missing = used.filter(fn(c) => c.user == "ask" && !(c.capability in listed))
+    if missing.length > 0 {
+        if !popups.confirm("Add permissions?", "The code uses these, so people must be asked for them: ${missing.map(fn(c) => c.title).join(", ")}", ok: "Add") { return false }
+        m.permissions = listed.concat(missing.map(fn(c) => c.capability))
+        fs.write(path, json.stringify(m, true))
+    }
+    return true
+}
+
+// Checks a project and compiles it into one .mgapp file.
+fn build(dir) {
+    attempt(fn() {
+        if !fixPermissions(dir) { return }
+        let m = json.parse(fs.read("${dir}/manifest.json"))
+        let path = "/Home/Downloads/${m.id}-${m.version}.mgapp"
+        let hash = installer.pack(dir, path)
+        system.haptic("success")
+        match popups.choose("${m.name} ${m.version} is built", ["Install", "Send to iOS", "Show in Files", "Copy SHA-256"], "Saved in Downloads as ${path.split("/").last}, ${math.ceil(fs.info(path).size / 1024)} KB") {
+            0 => { let id = installer.install(path); if id != null { apps.launch(id) } }
+            1 => { fs.exportToIOS(path) }
+            2 => { apps.launch("grid.files", {path: "/Home/Downloads"}) }
+            3 => { system.copy(hash); popups.toast("SHA-256 copied") }
+        }
+    })
+}
+
+// A single .mlx file becomes a project first, because an .mgapp needs a name, a version and permissions.
+fn buildScript(path, text) {
+    let name = popups.prompt("App name", "This file becomes a project, so you can build it as an .mgapp.", path.split("/").last.replace(".mlx", ""))?.trim()
+    if !name { return }
+    attempt(fn() {
+        let dir = newProject(name, text)
+        copyImports(path.split("/").slice(0, -1).join("/"), dir, text)
+        project(dir)
+        build(dir)
+    })
+}
+fn copyImports(from, dir, text) {
+    for m in text.matches("(?m)^\\s*import\\s+\"([^\"]+)\"") {
+        let file = m[1]
+        if !fs.exists("${dir}/${file}") && fs.exists("${from}/${file}") {
+            fs.copy("${from}/${file}", "${dir}/${file}")
+            copyImports(from, dir, fs.read("${from}/${file}"))
+        }
+    }
+}
+
+// Help from an AI model running somewhere else: it gets the prompt, and its answer is pasted back here.
+fn copyPrompt() {
+    system.copy(files.asset("ai-prompt.txt"))
+    popups.alert("Prompt copied", "Paste it into your AI model as the system prompt, then ask for a program. Copy the answer and tap Paste AI code.")
+}
+fn pasteCode() {
+    let text = system.paste()
+    if !text?.trim() { popups.alert("Nothing to paste", "Copy the code from your AI model first."); return }
+    // Models usually wrap code in a ``` block and talk around it.
+    let block = text.matches("```[a-zA-Z]*[ \\t]*\\r?\\n([\\s\\S]*?)```").first
+    let code = (block == null ? text : block[1]).trim() + "\n"
+    let title = code.matches("ui\\.screen\\(\"([^\"$]+)\"").first
+    let name = popups.prompt("App name", value: title == null ? "" : title[1], placeholder: "My App")?.trim()
+    if !name { return }
+    attempt(fn() {
+        let dir = newProject(name, code)
+        project(dir)
+        edit("${dir}/main.mlx", dir)
+    })
+}
+fn askForFix(text, problem) {
+    system.copy("This Mellorix program has an error on line ${problem.line}: ${problem.message}\nThe line is: ${text.lines()[problem.line - 1] ?? ""}\nFix it and answer with the whole program.\n\n```mellorix\n${text}\n```")
+    popups.toast("Copied. Paste it to your AI model")
+}
+
 fn install(dir) {
     attempt(fn() {
+        if !fixPermissions(dir) { return }
         let id = installer.installFolder(dir)
         if id != null { apps.launch(id) }
     })
@@ -92,10 +192,10 @@ fn edit(path, dir) {
     }
     ui.push(view() {
         let actions = [{title: text == saved ? "Saved" : "Save", action: save}]
-        if code { actions.unshift({symbol: "book", title: "Help", action: fn() { ui.push(Help) }}); actions.push({symbol: "play.fill", title: "Run", action: run}) }
+        if code { actions.unshift({symbol: "book", title: "Help", action: fn() { ui.push(Help) }}); actions.push({symbol: "play.fill", title: "Run", action: run}); actions.push({symbol: "hammer.fill", title: "Build .mgapp", action: fn() { if save() { if dir != null { build(dir) } else { buildScript(path, text) } } }}) }
         ui.screen(name, scroll: false, actions: actions) {
             ui.code(text, changed, grow: true, errorLine: problem?.line, plain: !code)
-            if problem != null { ui.row(padding: 8, gap: 8, bg: "card") { ui.icon("exclamationmark.triangle.fill", color: "red", size: 14); ui.text("Line ${problem.line}: ${problem.message}", size: 13) } }
+            if problem != null { ui.row(padding: 8, gap: 8, bg: "card") { ui.icon("exclamationmark.triangle.fill", color: "red", size: 14); ui.text("Line ${problem.line}: ${problem.message}", size: 13, width: "fill"); ui.button("Copy for AI", fn() { askForFix(text, problem) }, small: true, kind: "tinted") } }
             Output()
         }
     })
@@ -125,7 +225,7 @@ fn project(dir) {
     ui.push(view() {
         if !fs.exists(dir) { ui.screen("Project") { ui.empty("folder", "This project was removed") }; return }
         let name = dir.split("/").last
-        ui.screen(name, actions: [{symbol: "play.fill", title: "Run", action: fn() { install(dir) }}]) {
+        ui.screen(name, actions: [{symbol: "play.fill", title: "Run", action: fn() { install(dir) }}, {symbol: "hammer.fill", title: "Build .mgapp", action: fn() { build(dir) }}]) {
             ui.section("Files") {
                 for f in walk(dir) {
                     ui.item(f.name, fn() { edit(f.path, dir) }, key: f.path, symbol: f.name.endsWith(".mlx") ? "curlybraces" : "doc.text", color: f.name.endsWith(".mlx") ? "purple" : "gray",
@@ -136,7 +236,7 @@ fn project(dir) {
                     if n { attempt(fn() { if fs.exists("${dir}/${n}") { throw "That file already exists" }; fs.write("${dir}/${n}", "") }) }
                 }, symbol: "plus", color: "blue")
             }
-            ui.section("Permissions this code needs", footer: "List these in manifest.json so people are asked before the app opens.") {
+            ui.section("Permissions this code needs", footer: "Build adds these to manifest.json, so people are asked before the app opens.") {
                 let used = {}
                 for f in walk(dir) { if f.name.endsWith(".mlx") { try { for c in apps.uses(fs.read(f.path)) { used[c.capability] = c } } catch { } } }
                 let list = used.values().filter(fn(c) => c.user != "allow")
@@ -145,14 +245,7 @@ fn project(dir) {
             }
             ui.section {
                 ui.item("Install and open", fn() { install(dir) }, symbol: "play.fill", color: "green")
-                ui.item("Export .mgapp to Downloads", fn() {
-                    attempt(fn() {
-                        let m = json.parse(fs.read("${dir}/manifest.json"))
-                        let path = "/Home/Downloads/${m.id}-${m.version}.mgapp"
-                        let hash = installer.pack(dir, path)
-                        popups.alert("Package ready", "${path}\n\nSHA-256\n${hash}")
-                    })
-                }, symbol: "shippingbox.fill", color: "orange")
+                ui.item("Build .mgapp", fn() { build(dir) }, symbol: "hammer.fill", color: "orange", subtitle: "Checks the code and makes a file you can share")
                 ui.item("Delete project", fn() { if popups.confirm("Move ${name} to Trash?", ok: "Delete", danger: true) { fs.trash(dir); ui.pop() } }, danger: true)
             }
         }
@@ -176,6 +269,10 @@ ui.run(view() {
         let projects = fs.list(root).filter(fn(f) => f.dir)
         if projects.length == 0 { ui.empty("curlybraces", "No projects yet", "Tap + to start from a template.") } else {
             ui.section("Projects") { for p in projects { ui.item(p.name, fn() { project(p.path) }, key: p.path, symbol: "folder.fill", color: "purple", subtitle: "Changed ${time.date(p.modified)}", chevron: true) } }
+        }
+        ui.section("Write with AI", footer: "Works with any AI model, including one running on your own computer.") {
+            ui.item("Copy AI prompt", copyPrompt, symbol: "sparkles", color: "indigo", subtitle: "Teaches the model Mellorix")
+            ui.item("Paste AI code", pasteCode, symbol: "doc.on.clipboard", color: "teal", subtitle: "Makes a project from the answer you copied")
         }
         let scripts = fs.list("/Home/Scripts").filter(fn(f) => f.name.endsWith(".mlx"))
         if scripts.length > 0 { ui.section("Scripts") { for s in scripts { ui.item(s.name, fn() { edit(s.path, null) }, key: s.path, symbol: "curlybraces", color: "blue") } } }

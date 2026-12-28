@@ -25,7 +25,7 @@ main.mlx
 
 `icon` can name a picture in the package with `"file": "icon.png"` instead. `opens` lists file types the app can handle; it gets `{path}` from `system.args()` or the `open` event. Permissions are the names in [ACCESS.md](ACCESS.md) marked *Ask*.
 
-Build a package in the IDE (**Export .mgapp**), in Terminal (`pack <folder> <out.mgapp>`), or on a computer:
+To build a package on the phone, open a project or a single `.mlx` file in the IDE and tap the hammer. It checks the code, offers to add missing permissions, and saves the `.mgapp` in Downloads, ready to install or send to iOS. You can also build in Terminal (`pack <folder> <out.mgapp>`), or on a computer:
 
 ```
 swift run mlx pack my-app my-app.mgapp

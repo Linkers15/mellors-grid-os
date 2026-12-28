@@ -1,5 +1,5 @@
 {
-  "id": "grid.ide", "name": "Mellorix IDE", "version": "1.0.0", "author": "Mellors", "summary": "Write, test and package Mellorix apps.", "developerOnly": true,
+  "id": "grid.ide", "name": "Mellorix IDE", "version": "1.1.0", "author": "Mellors", "summary": "Write, test and package Mellorix apps.", "developerOnly": true,
   "icon": {"symbol": "curlybraces", "colors": ["#BF5AF2", "#5E5CE6"]},
-  "permissions": ["fs.read", "fs.write", "apps.manage", "installer.install", "installer.manage"], "opens": ["mlx"]
+  "permissions": ["fs.read", "fs.write", "apps.manage", "installer.install", "installer.manage", "system.clipboard"], "opens": ["mlx"]
 }

@@ -73,5 +73,16 @@ final class ScreenTests: XCTestCase {
         let listed = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Home Screen'")).firstMatch.waitForExistence(timeout: 5)
         shot("Terminal")
         XCTAssertTrue(listed, "ps did not run. On screen: \(app.staticTexts.allElementsBoundByIndex.map(\.label)) typed: \(app.textFields.allElementsBoundByIndex.map { "\($0.value ?? "")" })")
+        goHome()
+        icon("Mellorix IDE").tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Copy AI prompt'")).firstMatch.waitForExistence(timeout: 10))
+        shot("IDE")
+        tapRow("hello.mlx")
+        XCTAssertTrue(app.buttons["Build .mgapp"].waitForExistence(timeout: 10))
+        shot("IDE editor")
+        app.buttons["Build .mgapp"].tap()
+        app.buttons["OK"].tap()
+        XCTAssertTrue(app.staticTexts["hello 1.0.0 is built"].waitForExistence(timeout: 10))
+        shot("IDE built")
     }
 }

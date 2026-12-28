@@ -237,8 +237,72 @@ final class AppTests: XCTestCase {
         i.tap("Blank app"); i.tap("main.mlx"); i.change("code", "let x = \n")
         wait("problem shown") { i.has("Line ") }
         g.h.answer(2); i.back(); XCTAssertEqual(i.depth, 3); g.h.answer(1); i.back(); XCTAssertEqual(i.depth, 2)
-        i.tap("Export .mgapp to Downloads"); XCTAssertTrue(g.k.fs.exists("/Home/Downloads/me.blankapp-1.0.0.mgapp")); i.back()
+        i.back()
         i.tap("hello.mlx"); i.change("code", "print(\"from ide\")"); i.tap("Run"); wait("output") { i.has("from ide") }
+    }
+}
+extension AppTests {
+    private func openIDE() throws -> Screen {
+        try g.k.settings.set("developer.enabled", true, protected: true)
+        return try open("grid.ide")
+    }
+    func testBuildFromProject() throws {
+        let i = try openIDE()
+        g.h.answer(0, "Zen"); i.tap("New"); i.tap("main.mlx")
+        i.change("code", "use http, ui\nlet r = http\nui.run(view() { ui.screen(\"Zen\") { ui.text(\"hi\") } })")
+        // Permissions are added, the package is built and installing it asks as usual.
+        g.h.answer(true, 0, true); g.h.allow = { Set($0.items.map(\.capability)) }
+        i.tap("hammer.fill")
+        wait("installed") { self.g.h.front?.name == "Zen" }
+        XCTAssertEqual(g.k.manifest("me.zen")?.permissions, [.http])
+        XCTAssertEqual(try AppPackage(try g.k.fs.read("/Home/Downloads/me.zen-1.0.0.mgapp")).undeclared, [])
+        // A mistake stops the build and names the place.
+        g.h.present(i.p); i.change("code", "use ui\nlet x ="); i.tap("hammer.fill")
+        XCTAssertTrue(g.h.lastPopup!.message.contains("main.mlx, line 2"), g.h.lastPopup!.message)
+        wait("problem shown") { i.has("Copy for AI") || i.tree.find { $0.text("label") == "Copy for AI" } != nil }; i.tap("Copy for AI"); XCTAssertTrue(g.h.has("device clipboard.set"))
+    }
+    func testBuildFromSingleFile() throws {
+        try g.k.fs.write("/Home/Scripts/lib.mlx", "fn greet() => \"hey\"")
+        try g.k.fs.write("/Home/Scripts/tool.mlx", "use ui\nimport \"lib.mlx\" as lib\nui.run(view() { ui.screen(\"T\") { ui.text(lib.greet()) } })")
+        let i = try openIDE()
+        i.tap("tool.mlx"); g.h.answer("Tool", 0, true); i.tap("hammer.fill")
+        wait("installed") { self.g.h.front?.name == "Tool" }
+        XCTAssertTrue(Screen(p: g.h.front!, h: g.h).has("hey"))
+    }
+    func testPasteAICode() throws {
+        let i = try openIDE()
+        g.h.deviceReplies["clipboard.set"] = { a in XCTAssertTrue(a["text"]!.string!.contains("Mellorix")); return .null }
+        i.tap("Copy AI prompt")
+        g.h.deviceReplies["clipboard.get"] = { _ in "Sure! Here it is:\n```mellorix\nuse ui\n\nui.run(view() {\n    ui.screen(\"Dice\") { ui.text(\"6\") }\n})\n```\nEnjoy." }
+        g.h.answer("Dice"); i.tap("Paste AI code")
+        XCTAssertEqual(g.h.lastPopup?.value, "Dice")
+        XCTAssertEqual(try g.k.fs.readText("/Home/Projects/Dice/main.mlx"), "use ui\n\nui.run(view() {\n    ui.screen(\"Dice\") { ui.text(\"6\") }\n})\n")
+        XCTAssertEqual(i.depth, 3)
+    }
+
+    /// Everything the AI prompt teaches must be true: its programs run, and every function it names exists.
+    func testAIPromptIsCorrect() throws {
+        let prompt = try String(contentsOfFile: repo + "/SystemApps/ide/ai-prompt.txt", encoding: .utf8)
+        let programs = prompt.components(separatedBy: "```").enumerated().filter { $0.offset % 2 == 1 }.map { $0.element.replacingOccurrences(of: "mellorix\n", with: "") }
+        XCTAssertGreaterThan(programs.count, 3)
+        g.h.deviceReplies["mic.level"] = { _ in 0 }
+        for (n, code) in programs.enumerated() {
+            let p = try XCTUnwrap(try g.k.runScript(name: "example \(n)", source: code, folder: "/Home/Scripts", onExit: { if let e = $0 { XCTFail("example \(n): \(e)") } }))
+            wait("example \(n)") { p.isFinished || self.g.h.frame(p) != nil }
+            if let f = g.h.frame(p) {
+                XCTAssertNotEqual(f.tree.kind, "failure", f.tree.text("text") ?? "")
+                // Press everything once.
+                _ = f.tree.find { if let h = $0.handlers["onTap"] { p.send(h) }; return false }
+                p.settle()
+            }
+            XCTAssertFalse(p.output.contains { $0.contains("⚠️") }, "example \(n): \(p.output)")
+            p.kill()
+        }
+        let calls = try NSRegularExpression(pattern: "\\b(\\w+)\\.(\\w+)\\(")
+        for m in calls.matches(in: prompt, range: NSRange(prompt.startIndex..., in: prompt)) {
+            let api = String(prompt[Range(m.range(at: 1), in: prompt)!]), f = String(prompt[Range(m.range(at: 2), in: prompt)!])
+            if APIRegistry.names.contains(api) || APIRegistry.coreNames.contains(api) { XCTAssertNotNil(APIRegistry.lookup(api, f), "\(api).\(f)") }
+        }
     }
 }
 private extension Bool { func check(_ line: UInt) { XCTAssertTrue(self, "the app is stuck", line: line) } }

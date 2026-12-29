@@ -1,5 +1,5 @@
 // A tabbed browser built on the web API.
-use system, settings, files, web, popups, ui
+use system, settings, files, fs, web, popups, apps, ui
 
 fn saved(name, fallback) { try { return json.parse(files.read(name)) } catch { return fallback } }
 fn store(name, value) { files.write(name, json.stringify(value)) }
@@ -12,8 +12,9 @@ var current = 0
 var typed = null        // Text in the address bar while it is being edited.
 
 fn start() => settings.get("web.home") ? web.address(settings.get("web.home")) : ""
-fn newTab(url = null) {
-    tabs.push({id: "tab${nextTab}", url: url ?? start(), title: "New tab", loading: false, progress: 0, back: false, forward: false})
+// `made` is the ID of a page that already exists, because another page opened it as a window.
+fn newTab(url = null, made = null) {
+    tabs.push({id: made ?? "tab${nextTab}", url: url ?? start(), title: "New tab", loading: false, progress: 0, back: false, forward: false, zoom: 1})
     nextTab += 1
     current = tabs.length - 1
     typed = null
@@ -26,6 +27,10 @@ fn closeTab(i) {
     keep()
 }
 fn keep() { if !settings.get("web.private") { store("tabs.json", tabs.map(fn(t) => t.shown ?? t.url)) } }
+
+// Files on the disk show their path, which is easier to read than their address.
+fn pretty(url) => url.startsWith("grid://files/") ? (codec.unurl(url.slice(12)) ?? url) : url
+fn isLocal(url) => url.startsWith("grid://")
 
 fn go(text) {
     typed = null
@@ -45,12 +50,39 @@ fn changed(t, e) {
     t.back = e.canGoBack
     t.forward = e.canGoForward
     t.failure = e.error
+    // Sign-in windows and the like close themselves when they are done.
+    if e.closed { let i = tabs.indexOf(t); if i >= 0 { closeTab(i) }; return }
     if !e.loading && e.error == null && e.url && !settings.get("web.private") && history.first?.url != e.url {
         history.unshift({title: t.title, url: e.url, time: time.now()})
         history = history.slice(0, 500)
         store("history.json", history)
         keep()
     }
+}
+
+fn downloaded(d) {
+    if d.error { popups.toast("Download failed: ${d.error}"); return }
+    let i = popups.choose("Downloaded ${d.path.split("/").last}", ["Open", "Show in Files"], "It is in your Downloads folder.")
+    if i == 0 { openPath(d.path) } else if i == 1 { apps.launch("grid.files", {folder: "/Home/Downloads"}) }
+}
+let pageTypes = ["html", "htm", "xhtml", "svg", "pdf", "txt", "md", "json", "xml", "css", "js", "png", "jpg", "jpeg", "gif", "webp", "mp4", "mov", "mp3", "m4a", "wav"]
+fn canShow(name) => name.split(".").last.lower() in pageTypes
+fn openPath(path) { if canShow(path) { newTab(web.file(path)) } else { apps.launch("grid.files", {path}) } }
+
+// Picks a page from the disk.
+fn pickFile(path = "/Home") {
+    ui.push(view() {
+        let list = fs.list(path).filter(fn(f) => !f.name.startsWith(".") && (f.dir || canShow(f.name)))
+        ui.screen(path == "/Home" ? "Open a file" : path.split("/").last) {
+            if list.length == 0 { ui.empty("doc.richtext", "Nothing to open here", "Web pages, pictures, text and PDF files show up here.") } else {
+                ui.section {
+                    for f in list.filter(fn(f) => f.dir).concat(list.filter(fn(f) => !f.dir)) {
+                        ui.item(f.name, fn() { if f.dir { pickFile(f.path) } else { ui.popToRoot(); go(f.path) } }, key: f.path, symbol: f.dir ? "folder.fill" : "doc.richtext", color: f.dir ? "blue" : "orange", chevron: f.dir)
+                    }
+                }
+            }
+        }
+    })
 }
 
 view StartPage() {
@@ -65,8 +97,9 @@ view StartPage() {
                     }
                 }
             }
+            ui.section { ui.item("Open a file", fn() { pickFile() }, symbol: "folder.fill", color: "orange", subtitle: "Web pages and documents on your disk", chevron: true) }
             if history.length > 0 {
-                ui.section("Recent") { for i, h in history.slice(0, 8) { ui.item(h.title || h.url, fn() { go(h.url) }, key: "${i}", subtitle: h.url) } }
+                ui.section("Recent") { for i, h in history.slice(0, 8) { ui.item(h.title || h.url, fn() { go(h.url) }, key: "${i}", subtitle: pretty(h.url)) } }
             }
         }
     }
@@ -77,7 +110,7 @@ view HistoryPage() {
         if popups.confirm("Clear history and site data?", "You will be signed out of websites.", ok: "Clear", danger: true) { history = []; store("history.json", []); web.clearData() }
     }}]) {
         if history.length == 0 { ui.empty("clock", "No history") } else {
-            ui.section { for i, h in history.slice(0, 200) { ui.item(h.title || h.url, fn() { ui.pop(); go(h.url) }, key: "${i}", subtitle: h.url, value: time.clock(h.time)) } }
+            ui.section { for i, h in history.slice(0, 200) { ui.item(h.title || h.url, fn() { ui.pop(); go(h.url) }, key: "${i}", subtitle: pretty(h.url), value: time.clock(h.time)) } }
         }
     }
 }
@@ -86,7 +119,7 @@ view TabsPage() {
     ui.screen("${tabs.length} tab${tabs.length == 1 ? "" : "s"}", actions: [{symbol: "plus", title: "New tab", action: fn() { newTab(); ui.pop() }}]) {
         ui.section {
             for i, t in tabs {
-                ui.item(t.title, fn() { current = i; ui.pop() }, key: t.id, subtitle: t.shown ?? t.url, symbol: i == current ? "checkmark.circle.fill" : "globe", color: i == current ? "accent" : "gray") {
+                ui.item(t.title, fn() { current = i; ui.pop() }, key: t.id, subtitle: pretty(t.shown ?? t.url), symbol: i == current ? "checkmark.circle.fill" : "globe", color: i == current ? "accent" : "gray") {
                     ui.button("", fn() { closeTab(i) }, symbol: "xmark", kind: "plain")
                 }
             }
@@ -97,9 +130,9 @@ view TabsPage() {
 fn more() {
     let t = tabs[current]
     let url = t.shown ?? t.url
-    match popups.choose(t.title, ["Add bookmark", "Copy address", "Find on page", "Page source", "History", "Request ${settings.get("web.desktop") ? "mobile" : "desktop"} site"]) {
+    match popups.choose(t.title, ["Add bookmark", "Copy address", "Find on page", "Page source", "History", "Request ${settings.get("web.desktop") ? "mobile" : "desktop"} site", "Text size", "Open a file", isLocal(url) ? "Edit this file" : "Downloads"]) {
         0 => { if url { bookmarks.push({title: t.title, url}); store("bookmarks.json", bookmarks); popups.toast("Bookmark added") } }
-        1 => { if url { system.copy(url); popups.toast("Address copied") } }
+        1 => { if url { system.copy(isLocal(url) ? pretty(url) : url); popups.toast("Address copied") } }
         2 => {
             let word = popups.prompt("Find on page")
             if word && !web.find(t.id, word) { popups.toast("Not found") }
@@ -109,6 +142,13 @@ fn more() {
             ui.push(view() { ui.screen("Source", scroll: false) { ui.code(str(html).slice(0, 200000), readonly: true, grow: true) } })
         } }
         4 => { ui.push(HistoryPage) }
+        6 => {
+            let sizes = [0.75, 1, 1.25, 1.5, 2]
+            let i = popups.choose("Size of this page", sizes.map(fn(s) => "${s * 100}%"))
+            if i != null && t.url { t.zoom = sizes[i]; web.zoom(t.id, t.zoom) }
+        }
+        7 => { pickFile() }
+        8 => { if isLocal(url) { apps.launch("grid.files", {edit: pretty(url).split("#").first.split("?").first}) } else { apps.launch("grid.files", {folder: "/Home/Downloads"}) } }
         5 => { settings.set("web.desktop", !settings.get("web.desktop")); if url { web.go(t.id, "reload") } }
     }
 }
@@ -118,12 +158,12 @@ ui.run(view() {
     let url = t.shown ?? t.url
     ui.column(grow: true, gap: 0, bg: "bg") {
         ui.row(gap: 8, padding: 8) {
-            ui.input(typed ?? url, fn(v) { typed = v }, placeholder: "Search or enter address", keyboard: "url", symbol: url.startsWith("https") ? "lock.fill" : "magnifyingglass", onSubmit: fn() { go(typed ?? url) })
+            ui.input(typed ?? pretty(url), fn(v) { typed = v }, placeholder: "Search or enter address", keyboard: "url", symbol: isLocal(url) ? "doc.fill" : url.startsWith("https") ? "lock.fill" : "magnifyingglass", onSubmit: fn() { go(typed ?? url) })
             if t.loading { ui.button("", fn() { web.go(t.id, "stop") }, symbol: "xmark", kind: "plain") } else if t.url { ui.button("", fn() { web.go(t.id, "reload") }, symbol: "arrow.clockwise", kind: "plain") }
         }
         if t.loading { ui.progress(t.progress) }
         if t.failure { ui.card(margin: 12) { ui.text("This page did not load", weight: "semibold"); ui.text(t.failure, size: 14, color: "muted") } }
-        if t.url { web.view(t.url, id: t.id, key: t.id, grow: true, onChange: fn(e) { changed(t, e) }, onOpen: fn(u) { newTab(u) }) } else { StartPage() }
+        if t.url { web.view(t.url, id: t.id, key: t.id, grow: true, onChange: fn(e) { changed(t, e) }, onOpen: fn(u, id) { newTab(u, id) }, onDownload: downloaded) } else { StartPage() }
         ui.divider()
         ui.row(padding: 10) {
             ui.button("", fn() { web.go(t.id, "back") }, symbol: "chevron.backward", kind: "plain", disabled: !t.back)
@@ -140,7 +180,7 @@ ui.run(view() {
 })
 
 fn openArgs(a) {
-    if a?.search { newTab(web.address(a.search)) } else if a?.url { newTab(web.address(a.url)) }
+    if a?.search { newTab(web.address(a.search)) } else if a?.url { newTab(web.address(a.url)) } else if a?.path { newTab(web.file(a.path)) }
 }
 if !settings.get("web.private") { for u in saved("tabs.json", []) { newTab(u) } }
 openArgs(system.args())

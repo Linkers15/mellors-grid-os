@@ -198,6 +198,42 @@ final class AppTests: XCTestCase {
         g.h.answer(0); b.tap("ellipsis.circle")
         XCTAssertTrue(try g.k.fs.readText("/Data/grid.browser/bookmarks.json").contains("a.com"))
     }
+    func testBrowserOpensFilesAndWindows() throws {
+        try g.k.fs.write("/Home/Documents/My site/index.html", "<h1>Hi</h1>")
+        let f = try open("grid.files")
+        f.tap("Documents"); f.tap("My site"); g.h.answer(0); f.tap("index.html")
+        wait("Browser opens") { self.g.h.front?.appID == "grid.browser" }
+        let b = Screen(p: g.h.front!, h: g.h)
+        XCTAssertEqual(b.tree.find { $0.kind == "web" }?.text("url"), "grid://files/Home/Documents/My%20site/index.html")
+        b.change("web", ["url": "grid://files/Home/Documents/My%20site/index.html", "title": "Mine", "loading": false, "progress": 1, "canGoBack": false, "canGoForward": false])
+        XCTAssertEqual(b.tree.find { $0.kind == "input" }?.text("value"), "/Home/Documents/My site/index.html")
+        // Picked from inside the Browser, typed as a path, and edited.
+        g.h.answer(7); b.tap("ellipsis.circle"); b.tap("Documents"); b.tap("My site"); b.tap("index.html"); XCTAssertEqual(b.depth, 1)
+        XCTAssertTrue(g.h.has("device web.load"))
+        g.h.answer(8); b.tap("ellipsis.circle"); wait("Files opens the editor") { self.g.h.front?.appID == "grid.files" }; XCTAssertEqual(f.tree.text("title"), "index.html")
+        // A window opened by a page takes over the page iOS already made, and closes by itself.
+        g.h.present(b.p)
+        let web = try XCTUnwrap(b.tree.find { $0.kind == "web" })
+        b.p.send(web.handlers["onOpen"]!, ["https://login.example.com/", "window-1"])
+        XCTAssertEqual(b.tree.find { $0.kind == "web" }?.text("id"), "window-1")
+        b.change("web", ["url": "https://login.example.com/", "title": "", "closed": true, "loading": false])
+        XCTAssertNotEqual(b.tree.find { $0.kind == "web" }?.text("id"), "window-1")
+        g.h.answer(1); b.p.send(b.tree.find { $0.kind == "web" }!.handlers["onDownload"]!, [["path": "/Home/Downloads/a.zip"]]); b.p.settle(); XCTAssertTrue(g.h.has("popup Downloaded a.zip"))
+        // Other apps cannot use the disk as a website.
+        XCTAssertTrue(try g.app("use web, ui\ntry { web.view(\"grid://files/Home/Documents/My%20site/index.html\") } catch e { print(e.message) }", ["web.view"]).last!.contains("Only the Browser"))
+    }
+    func testNavigationBar() throws {
+        let n = kernel("nav"), h = kernel("home")
+        func labels() -> [String] { n.p.settle(); var o: [String] = []; _ = n.tree.find { if let l = $0.text("label") { o.append(l) }; return false }; return o }
+        XCTAssertEqual(labels(), ["Back", "Home", "Open apps"])
+        try g.k.settings.set("navigation.order", "recents", protected: true); XCTAssertEqual(labels(), ["Open apps", "Home", "Back"])
+        let s = try open("grid.settings"); s.tap("Appearance"); XCTAssertEqual(s.depth, 2)
+        n.tap("Back"); XCTAssertEqual(s.depth, 1)
+        n.tap("Back"); XCTAssertNil(g.h.front)
+        _ = try open("grid.clock"); n.tap("Home"); XCTAssertNil(g.h.front)
+        n.tap("Open apps"); XCTAssertTrue(g.h.has("switcher"))
+        XCTAssertFalse(h.tree.kind == "failure")
+    }
     func testTerminal() throws {
         try g.k.settings.set("developer.enabled", true, protected: true)
         let t = try open("grid.terminal")

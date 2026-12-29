@@ -1,5 +1,5 @@
 {
-  "id": "grid.settings", "name": "Settings", "version": "1.0.0", "author": "Mellors", "summary": "Every option in Grid OS.",
+  "id": "grid.settings", "name": "Settings", "version": "1.2.0", "author": "Mellors", "summary": "Every option in Grid OS.",
   "icon": {"symbol": "gearshape.fill", "colors": ["#8E8E93", "#48484A"]},
   "permissions": ["settings.write", "settings.admin", "system.power", "system.admin", "apps.manage", "installer.manage", "notifications.manage", "mdm.manage", "photos.read", "fs.read", "fs.write", "http.request"]
 }

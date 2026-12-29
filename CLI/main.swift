@@ -27,7 +27,8 @@ func pack(_ dir: String, _ runner: Runner) throws -> (AppPackage, Data) {
 /// Loads preinstalled apps and kernel programs straight from their source folders.
 func sourceImage(_ root: String) throws -> SystemImage {
     SystemImage(apps: try subfolders(root + "/SystemApps").map { try pack($0, .system).0 },
-                kernel: Dictionary(uniqueKeysWithValues: try readFolder(root + "/Kernel").map { ($0.0, String(decoding: $0.1, as: UTF8.self)) }))
+                kernel: Dictionary(uniqueKeysWithValues: try readFolder(root + "/Kernel").map { ($0.0, String(decoding: $0.1, as: UTF8.self)) }),
+                manager: try String(contentsOfFile: root + "/Manager/manager.mlx", encoding: .utf8))
 }
 
 let args = Array(CommandLine.arguments.dropFirst())
@@ -90,6 +91,9 @@ do {
             try d.write(to: out.appendingPathComponent(n))
             print("kernel \(n)")
         }
+        let manager = try String(contentsOfFile: args[1] + "/Manager/manager.mlx", encoding: .utf8)
+        _ = try Parser.parse(manager, file: "manager.mlx")
+        try manager.write(to: out.appendingPathComponent("manager.mlx"), atomically: true, encoding: .utf8)
     case "store" where args.count == 2:
         let root = args[1] + "/Store"
         try? FileManager.default.removeItem(atPath: root + "/apps")

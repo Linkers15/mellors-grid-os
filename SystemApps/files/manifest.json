@@ -1,5 +1,5 @@
 {
-  "id": "grid.files", "name": "Files", "version": "1.0.0", "author": "Mellors", "summary": "Browse the Grid OS disk.",
+  "id": "grid.files", "name": "Files", "version": "1.2.0", "author": "Mellors", "summary": "Browse the Grid OS disk.",
   "icon": {"symbol": "folder.fill", "colors": ["#4FA8FF", "#1466D8"]},
   "permissions": ["fs.read", "fs.write", "installer.install", "apps.manage", "system.clipboard"]
 }

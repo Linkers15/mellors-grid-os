@@ -1,0 +1,29 @@
+// The navigation bar: Back, Home and open apps.
+use system, settings, apps, ui
+
+var front = null        // The app on screen, or null on the Home Screen.
+
+fn press(action) {
+    if settings.get("navigation.haptics") { system.haptic("light") }
+    action()
+}
+
+view Key(name, symbol, size, action) {
+    ui.stack(width: "fill", height: 48, align: "center", press: true, label: name, onTap: fn() { press(action) }) {
+        ui.icon(symbol, size: size, color: front == null ? "onWallpaper" : "text")
+    }
+}
+
+view Bar() {
+    let keys = [
+        fn() => Key("Back", "arrowtriangle.backward", 19, apps.back),
+        fn() => Key("Home", "circle", 20, apps.goHome),
+        fn() => Key("Open apps", "square", 19, apps.switcher),
+    ]
+    ui.row(gap: 0, width: "fill", height: 48) {
+        for key in settings.get("navigation.order") == "recents" ? keys.reverse() : keys { key() }
+    }
+}
+
+system.on("front", fn(app) { front = app })
+ui.run(Bar)

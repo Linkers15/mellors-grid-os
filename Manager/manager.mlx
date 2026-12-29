@@ -1,0 +1,390 @@
+// The VM Manager: the first thing Grid OS shows. It runs outside every instance and is the only program that can
+// see their disks. Once an instance starts, this program is gone until Grid OS is opened again.
+use system, instances, fs, files, popups, apps, settings, ui
+
+var list = instances.list()
+var countdown = null
+
+let looks = ["square.grid.3x3.fill", "star.fill", "hammer.fill", "gamecontroller.fill", "briefcase.fill", "house.fill", "book.fill", "paintbrush.fill", "bolt.fill", "leaf.fill", "moon.fill", "flame.fill"]
+let colors = ["indigo", "blue", "teal", "green", "yellow", "orange", "red", "pink", "purple", "gray"]
+
+fn refresh() { list = instances.list() }
+fn find(id) => list.find(fn(v) => v.id == id)
+fn mb(n) => n >= 1024 ? "${(n / 1024).round(1)} GB" : "${n} MB"
+fn size(b) => b < 1024 ? "${b} bytes" : b < 1048576 ? "${(b / 1024).round()} KB" : b < 1073741824 ? "${(b / 1048576).round(1)} MB" : "${(b / 1073741824).round(2)} GB"
+fn plural(n, word) => "${n} ${word}${n == 1 ? "" : "s"}"
+fn ago(t) {
+    if !t { return "Never started" }
+    let m = (time.now() - t) / 60000
+    return m < 1 ? "Used just now" : m < 60 ? "Used ${plural(m.round(), "minute")} ago" : m < 1440 ? "Used ${plural((m / 60).round(), "hour")} ago" : "Used ${time.date(t)}"
+}
+// Every problem is shown, so a failure never looks like success.
+fn attempt(action) {
+    try { action() } catch e { popups.alert("That did not work", e.message) }
+    refresh()
+}
+
+// Starting
+
+fn start(id, safe = false) {
+    countdown = null
+    system.haptic("medium")
+    attempt(fn() { instances.start(id, safe) })
+}
+fn startMenu(v) {
+    if popups.confirm("Start ${v.name} in safe mode?", "It uses the original system this once. Your changes to the system stay saved.", ok: "Start") { start(v.id, true) }
+}
+
+// Creating
+
+fn create() {
+    let how = popups.choose("New instance", ["Default Grid OS", "From a distribution file"], "It gets a disk of its own. You can change everything about it later.")
+    if how == null { return }
+    attempt(fn() {
+        var path = null
+        var name = "Grid OS"
+        if how == 1 {
+            path = pickDistro()
+            if path == null { return }
+            name = instances.inspectDistro(path).name ?? name
+        }
+        name = popups.prompt("Name", value: name)
+        if !name?.trim() { return }
+        let id = instances.create(name)
+        try { if path != null { instances.useDistro(id, path) } } catch e { instances.remove(id); throw e }
+        refresh()
+        open(id)
+    })
+}
+// Lets someone pick a distribution, shows what is in it, and asks before it is used.
+fn pickDistro() {
+    let picked = fs.importFromIOS("/tmp")
+    if (picked ?? []).length == 0 { return null }
+    let d = instances.inspectDistro(picked[0])
+    let lines = [d.author ? "By ${d.author}${d.version ? ", version ${d.version}" : ""}" : "No author given"]
+    if d.notes { lines.push(d.notes) }
+    if d.programs.length > 0 { lines.push("Changes: ${d.programs.join(", ")}") }
+    if d.apps.length > 0 { lines.push("System apps: ${d.apps.join(", ")}") }
+    if (d.removed ?? []).length > 0 { lines.push("Leaves out: ${d.removed.join(", ")}") }
+    lines.push("⚠️ Its system programs can reach everything inside the instance that uses it. Other instances stay out of reach. Only use distributions from people you trust.")
+    return popups.confirm("Use ${d.name ?? "this distribution"}?", lines.join("\n"), ok: "Use", danger: true) ? picked[0] : null
+}
+
+// The passcode of an instance protects its disk here too.
+fn allowed(v) {
+    if !v.locked { return true }
+    let code = popups.prompt("Passcode of ${v.name}", "Its files and system are private.", secure: true)
+    if code == null { return false }
+    let r = instances.unlock(v.id, code)
+    if !r.ok { popups.alert("Wrong passcode", r.wait > 0 ? "Try again in ${plural(r.wait, "second")}." : null) }
+    refresh()
+    return r.ok
+}
+fn private(id, page) { attempt(fn() { if allowed(find(id)) { ui.push(page) } }) }
+
+// One instance
+
+view Badge(v, side) { ui.stack(width: side, height: side, radius: side * 0.24, bg: v.color, align: "center") { ui.icon(v.symbol, size: side * 0.46, color: "white") } }
+
+fn open(id) {
+    ui.push(view() {
+        let v = find(id)
+        if v == null { ui.screen("Instance") { ui.empty("questionmark.square.dashed", "This instance is gone") }; return }
+        ui.screen(v.name) {
+            ui.row(gap: 16) {
+                Badge(v, 72)
+                ui.column(gap: 3) {
+                    ui.text(v.name, size: 22, weight: "bold", lines: 2)
+                    ui.text(v.custom ? (v.distro ?? "Custom system") : "Default Grid OS", color: "muted")
+                    ui.text(ago(v.lastUsed), size: 13, color: "muted")
+                }
+            }
+            if v.problem { ui.card { ui.text("This disk has a problem", weight: "semibold", color: "red"); ui.text(v.problem, size: 14) } }
+            ui.button("Start", fn() { start(id) }, symbol: "play.fill", width: "fill")
+            if v.custom { ui.button("Start in safe mode", fn() { startMenu(v) }, symbol: "lifepreserver", kind: "tinted", width: "fill") }
+            ui.section("Resources", footer: "Memory is for the data of Mellorix programs. When it runs out, apps in the background close first. Web pages use memory of the iPhone.") {
+                Resource(v, "memory", "Memory", "memorychip")
+                Resource(v, "disk", "Disk", "internaldrive.fill")
+                ui.column(padding: 14, gap: 8) {
+                    ui.progress((v.diskUsed ?? 0) / (v.disk * 1048576))
+                    ui.text("${size(v.diskUsed ?? 0)} of ${mb(v.disk)} used", size: 13, color: "muted")
+                }
+            }
+            ui.section("Inside", footer: v.managed != null ? "Managed by ${v.managed}, so you can look but not change anything from here." : v.passcode ? "Protected by the passcode of this instance." : null) {
+                ui.item("Files", fn() { private(id, view() { Folder(id, "/") }) }, symbol: "folder.fill", color: "blue", subtitle: "The whole disk", chevron: true)
+                ui.item("System", fn() { private(id, view() { System(id) }) }, symbol: "cpu", color: "purple", subtitle: "Programs, system apps and distribution", chevron: true)
+                ui.item("Settings", fn() { private(id, view() { Settings(id) }) }, symbol: "gearshape.fill", color: "gray", subtitle: "Change them without starting it", chevron: true)
+            }
+            ui.section("Instance") {
+                ui.item("Name", fn() { let n = popups.prompt("Name", value: v.name); if n?.trim() { attempt(fn() { instances.set(id, {name: n}) }) } }, value: v.name, chevron: true)
+                ui.item("Icon", fn() { ui.push(view() { Look(id) }) }, chevron: true) { Badge(v, 30) }
+                ui.item("Start when Grid OS opens", subtitle: "After a short countdown you can stop") {
+                    ui.toggle(instances.option("start") == id, fn(on) { instances.option("start", on ? id : null) })
+                }
+                ui.item("Duplicate", fn() {
+                    attempt(fn() {
+                        if !allowed(v) { return }
+                        let n = popups.prompt("Name of the copy", value: "${v.name} copy")
+                        if n?.trim() { instances.duplicate(id, n); popups.toast("Copied") }
+                    })
+                }, symbol: "plus.square.on.square", color: "teal")
+            }
+            ui.section {
+                ui.item("Erase", fn() {
+                    attempt(fn() {
+                        if !allowed(v) { return }
+                        let what = popups.choose("Erase ${v.name}?", ["Apps, files and settings", "Those and all changes to the system"], "This cannot be undone.")
+                        if what != null && popups.confirm("Erase ${v.name} now?", ok: "Erase", danger: true) { instances.erase(id, what == 1); popups.toast("Erased") }
+                    })
+                }, danger: true)
+                ui.item("Delete instance", fn() {
+                    if !popups.confirm("Delete ${v.name}?", "Its disk, with ${size(v.diskUsed ?? 0)} of apps, files and photos, is deleted for good.", ok: "Delete", danger: true) { return }
+                    if popups.prompt("Type ${v.name} to delete it")?.trim() != v.name.trim() { popups.toast("Nothing was deleted"); return }
+                    attempt(fn() { if instances.option("start") == id { instances.option("start", null) }; instances.remove(id); ui.popToRoot() })
+                }, danger: true)
+            }
+        }
+    })
+}
+
+view Resource(v, key, title, symbol) {
+    let l = instances.limits()
+    let steps = (key == "memory" ? [32, 64, 128, 256, 512, 1024, 2048] : [64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384, 32768, 65536]).filter(fn(n) => n == v[key] || key == "memory" || n * 1048576 >= (v.diskUsed ?? 0))
+    if !(v[key] in steps) { steps.push(v[key]) }
+    ui.item(title, symbol: symbol, color: key == "memory" ? "green" : "orange", subtitle: key == "disk" ? "${size(l.free)} free on this device" : null) {
+        ui.picker(v[key], steps.sort().map(fn(n) => {value: n, label: mb(n)}), fn(n) { let c = {}; c[key] = n; attempt(fn() { instances.set(v.id, c) }) })
+    }
+}
+
+view Look(id) {
+    let v = find(id)
+    ui.screen("Icon") {
+        ui.column(width: "fill", align: "center") { Badge(v, 110) }
+        ui.grid(6, gap: 10) { for s in looks { ui.stack(key: s, height: 50, width: "fill", radius: 12, bg: s == v.symbol ? "accent" : "card", align: "center", onTap: fn() { attempt(fn() { instances.set(id, {symbol: s}) }) }) { ui.icon(s, size: 20, color: s == v.symbol ? "white" : "text") } } }
+        ui.grid(5, gap: 10) { for c in colors { ui.stack(key: c, height: 50, width: "fill", radius: 12, bg: c, align: "center", onTap: fn() { attempt(fn() { instances.set(id, {color: c}) }) }) { if c == v.color { ui.icon("checkmark", color: "white") } } } }
+    }
+}
+
+// Files
+
+fn ext(name) => "." in name ? name.split(".").last.lower() : ""
+fn picture(name) => ext(name) in ["jpg", "jpeg", "png", "heic", "gif", "webp"]
+fn isSystem(path) => path.startsWith("/System/Kernel") || path.startsWith("/System/Apps")
+
+view Folder(id, path) {
+    let v = find(id)
+    let list = instances.files(id, path)
+    let sorted = list.filter(fn(f) => f.dir).concat(list.filter(fn(f) => !f.dir))
+    let writable = v.managed == null && path != "/" && !path.startsWith("/System")
+    ui.screen(path == "/" ? "Disk" : path.split("/").last, actions: writable ? [{symbol: "plus", title: "Add", action: fn() { addTo(id, path) }}] : []) {
+        ui.text(path, mono: true, size: 13, color: "muted")
+        if isSystem(path) { ui.text("Saving a file here changes the system of this instance. The original is kept.", size: 13, color: "muted") }
+        if list.length == 0 { ui.empty("folder", "This folder is empty") } else {
+            ui.section(footer: plural(list.length, "item")) {
+                for f in sorted {
+                    ui.item(f.name, fn() { openFile(id, f) }, key: f.path, symbol: f.dir ? "folder.fill" : picture(f.name) ? "photo" : ext(f.name) == "mlx" ? "curlybraces" : "doc.text", color: f.dir ? "blue" : picture(f.name) ? "green" : ext(f.name) == "mlx" ? "purple" : "gray",
+                        subtitle: f.dir ? null : "${size(f.size)} · ${time.date(f.modified)}", chevron: f.dir, menu: fileMenu(id, f, v.managed == null))
+                }
+            }
+        }
+    }
+}
+fn addTo(id, path) {
+    match popups.choose("Add to this folder", ["New text file", "New folder", "Import from iOS"]) {
+        0 => { let n = popups.prompt("File name", value: "Untitled.txt"); if n?.trim() { attempt(fn() { let to = "${path}/${n.trim()}"; if instances.files(id, path).some(fn(f) => f.name == n.trim()) { throw "There is already a file with that name" }; instances.write(id, to, ""); editFile(id, to) }) } }
+        1 => { let n = popups.prompt("Folder name"); if n?.trim() { attempt(fn() { instances.mkdir(id, "${path}/${n.trim()}") }) } }
+        2 => { attempt(fn() { for f in fs.importFromIOS("/tmp") ?? [] { instances.copyIn(id, f, path) } }) }
+    }
+}
+fn fileMenu(id, f, canChange) {
+    let items = []
+    if !f.dir { items.push({title: "Send to iOS", symbol: "square.and.arrow.up", action: fn() { attempt(fn() { fs.exportToIOS(instances.copyOut(id, f.path)) }) }}) }
+    if canChange && !f.path.startsWith("/System") {
+        items.push({title: "Rename", symbol: "pencil", action: fn() { let n = popups.prompt("Rename", value: f.name); if n?.trim() && n != f.name { attempt(fn() { instances.rename(id, f.path, "${f.path}/../${n.trim()}") }) } }})
+        items.push({title: "Delete", symbol: "trash", danger: true, action: fn() { if popups.confirm("Delete ${f.name}?", "It does not go to Trash.", ok: "Delete", danger: true) { attempt(fn() { instances.delete(id, f.path) }) } }})
+    }
+    return items
+}
+fn openFile(id, f) {
+    if f.dir { ui.push(view() { Folder(id, f.path) }); return }
+    attempt(fn() {
+        if picture(f.name) {
+            let copy = instances.copyOut(id, f.path)
+            ui.push(view() { ui.screen(f.name, scroll: false, bg: "black") { ui.image(copy, fit: "contain", grow: true) } })
+        } else if f.size > 500000 { popups.alert("Too large to edit", "Send it to iOS to open it.") } else { editFile(id, f.path) }
+    })
+}
+fn editFile(id, path) {
+    editor(path.split("/").last, instances.read(id, path), fn(text) { instances.write(id, path, text) }, find(id).managed != null || path.startsWith("/System/Custom"), path.endsWith("secure.json"))
+}
+// Shared by files and system code. `save` throws if the text cannot be used, and then nothing is changed.
+fn editor(title, text, save, locked = false, hidden = false) {
+    var typed = text
+    var saved = text
+    var wrong = null
+    ui.push(view() {
+        ui.screen(title, scroll: false, actions: locked || hidden ? [] : [{title: typed == saved ? "Saved" : "Save", action: fn() {
+            try { save(typed); saved = typed; wrong = null; popups.toast("Saved") } catch e { wrong = e.message; popups.alert("Not saved", e.message + "\n\nThe version before this one is still in place.") }
+            refresh()
+        }}]) {
+            if hidden { ui.empty("lock.fill", "Private", "This holds the passcode in a form that cannot be read back.") } else {
+                if ext(title) in ["mlx", "json"] { ui.code(typed, fn(t) { typed = t }, readonly: locked, grow: true) } else { ui.editor(typed, fn(t) { typed = t }, readonly: locked, grow: true) }
+                if wrong != null { ui.text(wrong, size: 13, color: "red", padding: 10) }
+            }
+        }
+    })
+}
+
+// System
+
+view System(id) {
+    let v = find(id)
+    let parts = instances.system(id)
+    let d = instances.distro(id)
+    let fixed = v.managed != null
+    ui.screen("System") {
+        ui.card {
+            ui.text(v.custom ? (d.name ?? "Custom system") : "Default Grid OS", size: 20, weight: "bold")
+            if d.version || d.author { ui.text([d.version ? "Version ${d.version}" : null, d.author ? "by ${d.author}" : null].filter(fn(x) => x != null).join(" "), color: "muted") }
+            ui.text("Whatever you change here, Mellorix itself stays the same, so every app keeps working. If a changed part breaks, the original steps in.", size: 14, color: "muted")
+        }
+        ui.section("System programs") { for p in parts { if p.program { Part(id, p) } } }
+        ui.section("System apps", footer: "System apps have full access inside this instance.") {
+            for p in parts { if !p.program { Part(id, p) } }
+            if !fixed { ui.item("Add a system app", fn() { attempt(fn() { addApp(id) }) }, symbol: "plus", color: "gray") }
+        }
+        if !fixed {
+            ui.section("Distribution", footer: "A distribution file holds your changed system and settings, without your files, passcode or privacy choices.") {
+                for key, title in {name: "Name", version: "Version", author: "Author", notes: "Notes"} {
+                    ui.item(title, fn() { let t = popups.prompt(title, value: d[key] ?? ""); if t != null { let c = {}; c[key] = t.trim() || null; attempt(fn() { instances.distro(id, c) }) } }, key: key, value: d[key] ?? "None", chevron: true)
+                }
+                ui.item("Export", fn() { attempt(fn() { fs.exportToIOS(instances.exportDistro(id)) }) }, symbol: "square.and.arrow.up", color: "blue")
+                ui.item("Use a distribution file", fn() { attempt(fn() { let p = pickDistro(); if p != null { instances.useDistro(id, p); popups.toast("Distribution in place") } }) }, symbol: "square.and.arrow.down", color: "blue", subtitle: "Replaces the system. Apps and files stay")
+                if v.custom { ui.item("Back to the default system", fn() { if popups.confirm("Undo every change to the system?", "Apps, files and settings stay. Export the distribution first if you want to keep it.", ok: "Undo all", danger: true) { attempt(fn() { instances.reset(id) }) } }, danger: true) }
+            }
+        }
+    }
+}
+view Part(id, p) {
+    ui.item(p.name, fn() { openPart(id, p.id) }, key: p.id, symbol: p.symbol, color: p.removed ? "gray" : p.program ? "purple" : p.colors.first ?? "blue", subtitle: p.program ? p.id : "Version ${p.version}",
+        value: p.removed ? "Left out" : p.added ? "Added" : p.changed ? "Changed" : null, chevron: true)
+}
+fn addApp(id) {
+    let picked = fs.importFromIOS("/tmp")
+    if (picked ?? []).length == 0 { return }
+    if popups.confirm("Make ${picked[0].split("/").last} a system app?", "System apps are never asked about access. It can read every file, photo and message feature inside this instance. Only do this with code you trust.", ok: "Add", danger: true) {
+        popups.toast("${instances.addApp(id, picked[0])} is now a system app")
+    }
+}
+fn openPart(id, part) {
+    ui.push(view() {
+        let p = instances.system(id).find(fn(x) => x.id == part)
+        let fixed = find(id).managed != null
+        if p == null { ui.screen("System") { ui.empty("questionmark.square.dashed", "This part is gone") }; return }
+        ui.screen(p.name) {
+            ui.text(p.removed ? "Left out of this instance." : p.added ? "Added by you." : p.changed ? "Changed by you. The original is kept." : "Original.", color: "muted")
+            if !p.removed {
+                ui.section("Files", footer: "Code is checked when you save. Text with a mistake is never used.") {
+                    for f in p.files { ui.item(f, fn() { attempt(fn() { editor(f, instances.source(id, part, f), fn(t) { instances.setSource(id, part, f, t) }, fixed) }) }, key: f, symbol: ext(f) == "mlx" ? "curlybraces" : "doc.text", color: ext(f) == "mlx" ? "purple" : "gray", chevron: true) }
+                    if !p.program && !fixed { ui.item("Add a file", fn() { let n = popups.prompt("File name", value: "helper.mlx"); if n?.trim() { attempt(fn() { if n.trim() in p.files { throw "There is already a file with that name" }; instances.setSource(id, part, n.trim(), "") }) } }, symbol: "plus", color: "gray") }
+                }
+            }
+            if !fixed {
+                ui.section {
+                    if p.changed || p.removed { ui.item(p.removed ? "Put it back" : "Back to the original", fn() { if p.removed || popups.confirm("Undo your changes to ${p.name}?", ok: "Undo", danger: true) { attempt(fn() { instances.reset(id, part) }) } }, symbol: "arrow.uturn.backward", color: "blue") }
+                    if !p.program && !p.removed { ui.item(p.added ? "Remove" : "Leave out of this instance", fn() { attempt(fn() { instances.removeApp(id, part); if p.added { ui.pop() } }) }, danger: true) }
+                }
+            }
+        }
+    })
+}
+
+// Settings of an instance
+
+view Settings(id) {
+    let all = instances.settings(id)
+    ui.screen("Settings") {
+        ui.section { for s in all.sections { ui.item(s.title, fn() { ui.push(view() { SettingsPage(id, s) }) }, key: s.id, symbol: s.symbol, color: s.color, chevron: true) } }
+    }
+}
+view SettingsPage(id, section) {
+    let fixed = find(id).managed != null
+    ui.screen(section.title) {
+        ui.section {
+            for s in instances.settings(id).settings {
+                if s.section == section.id {
+                    let set = fn(v) { attempt(fn() { instances.setSetting(id, s.key, v) }) }
+                    if fixed { ui.item(s.title, key: s.key, value: str(s.value)) } else {
+                        match s.kind {
+                            "toggle" => ui.item(s.title, key: s.key, subtitle: s.note) { ui.toggle(s.value, set) }
+                            "choice" => ui.item(s.title, key: s.key, subtitle: s.note) { ui.picker(s.value, s.options, set) }
+                            "slider" => ui.column(key: s.key, gap: 4, padding: 12) {
+                                ui.row { ui.text(s.title); ui.spacer(); ui.text(s.value.round(2), color: "muted") }
+                                ui.slider(s.value, set, min: s.min, max: s.max, step: s.step)
+                            }
+                            _ => ui.item(s.title, fn() { let t = popups.prompt(s.title, s.note, s.value); if t != null { set(t.trim()) } }, key: s.key, value: s.value || "None", chevron: true)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// The first screen
+
+view Card(v, i) {
+    ui.card(key: v.id, onTap: fn() { countdown = null; open(v.id) }, menu: [
+        {title: "Start", symbol: "play.fill", action: fn() { start(v.id) }},
+        {title: "Start in safe mode", symbol: "lifepreserver", action: fn() { startMenu(v) }},
+        {title: "Move up", symbol: "arrow.up", action: fn() { attempt(fn() { instances.move(v.id, -1) }) }},
+        {title: "Move down", symbol: "arrow.down", action: fn() { attempt(fn() { instances.move(v.id, 1) }) }},
+    ]) {
+        ui.row(gap: 14) {
+            Badge(v, 58)
+            ui.column(gap: 3, width: "fill") {
+                ui.row(gap: 6) {
+                    ui.text(v.name, size: 18, weight: "semibold", lines: 1)
+                    if v.passcode { ui.icon("lock.fill", size: 12, color: "muted") }
+                }
+                ui.text(v.problem ? "Needs attention" : v.custom ? (v.distro ?? "Custom system") : "Default Grid OS", size: 14, color: v.problem ? "red" : "muted", lines: 1)
+                ui.text("${mb(v.memory)} memory · ${size(v.diskUsed ?? 0)} of ${mb(v.disk)}", size: 13, color: "muted", lines: 1)
+            }
+            ui.stack(width: 48, height: 48, radius: 24, bg: "accent", align: "center", press: true, label: "Start ${v.name}", onTap: fn() { start(v.id) }) { ui.icon("play.fill", size: 18, color: "white") }
+        }
+    }
+}
+
+ui.run(view() {
+    ui.screen("VM Manager", large: true, actions: [{symbol: "plus", title: "New instance", action: fn() { countdown = null; create() }}]) {
+        if countdown != null {
+            let v = find(countdown.id)
+            ui.card {
+                ui.row(gap: 12) {
+                    ui.text("${v.name} starts in ${countdown.left}", weight: "semibold")
+                    ui.spacer()
+                    ui.button("Stop", fn() { countdown = null }, kind: "tinted", small: true)
+                }
+                ui.progress(1 - countdown.left / 5)
+            }
+        }
+        for i, v in list { Card(v, i) }
+        if list.length == 0 { ui.empty("square.stack.3d.up", "No instances", "An instance is a complete Grid OS with a disk of its own."); ui.button("New instance", create, width: "fill") }
+        ui.section(footer: "Once an instance starts, it fills the screen. To come back here, close Grid OS from the iOS app switcher and open it again. With Guided Access on, there is no way out at all.") {
+            let l = instances.limits()
+            ui.item("Free on this device", value: size(l.free), symbol: "iphone", color: "gray")
+            ui.item("Grid OS", value: system.info().version, symbol: "square.grid.3x3.fill", color: "indigo")
+        }
+    }
+})
+
+let first = find(instances.option("start"))
+if first != null && !first.problem {
+    countdown = {id: first.id, left: 5}
+    fn tick() {
+        if countdown == null { return }
+        countdown.left -= 1
+        if countdown.left <= 0 { start(first.id) } else { system.after(1000, tick) }
+    }
+    system.after(1000, tick)
+}

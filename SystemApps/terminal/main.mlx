@@ -58,7 +58,7 @@ let commands = {
         out("No problems found")
         for c in apps.uses(text) { out("  uses ${c.capability.padEnd(20)} app: ${c.user.padEnd(6)} .mlx: ${c.script}") }
     }],
-    ps: ["", "Lists running programs", fn(a) { for p in apps.running() { out("${str(p.pid).padStart(4)}  ${p.runner.padEnd(7)} ${p.name}") } }],
+    ps: ["", "Lists running programs", fn(a) { for p in apps.running() { out("${str(p.pid).padStart(4)}  ${p.runner.padEnd(7)} ${"${(p.memory / 1048576).round(1)} MB".padStart(8)}  ${p.name}") } }],
     kill: ["<pid>", "Closes a program", fn(a) { need(a, 1, "kill <pid>"); if !apps.kill(num(a[0], -1)) { throw "There is no process ${a[0]}" } }],
     apps: ["", "Lists installed apps", fn(a) { for x in apps.list() { out("${x.id.padEnd(26)} ${x.version.padEnd(8)} ${x.name}") } }],
     open: ["<app or file>", "Opens an app or file", fn(a) { need(a, 1, "open <app or file>"); if fs.exists(full(a[0])) { if !apps.openWith(full(a[0])) { apps.launch("grid.files", {path: full(a[0])}) } } else { apps.launch(a[0]) } }],
@@ -74,6 +74,7 @@ let commands = {
         settings.set(a[0], match a[1] { "true" => true, "false" => false, _ => settings.get(a[0]) is "number" ? num(a[1]) : a.slice(1).join(" ") })
     }],
     log: ["", "Shows the system log", fn(a) { for e in system.logs().slice(0, 40).reverse() { out("${time.format(e.time, "HH:mm:ss")} ${e.app}: ${e.text}") } }],
+    free: ["", "Shows memory use", fn(a) { let m = system.memory(); out("${(m.used / 1048576).round(1)} MB of ${m.limit / 1048576} MB used") }],
     df: ["", "Shows disk use", fn(a) { let s = system.storage(); out("${(s.used / 1048576).round(1)} MB of ${s.quota / 1048576} MB used"); for p in s.parts { out("  ${p.name.padEnd(12)} ${(p.size / 1024).round()} KB") } }],
     notify: ["<text>", "Sends a notification", fn(a) { notifications.post(a.join(" ")) }],
     info: ["", "Describes this device", fn(a) { for k, v in system.info() { out("${k.padEnd(10)} ${v}") } }],

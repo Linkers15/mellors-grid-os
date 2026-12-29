@@ -26,7 +26,7 @@ enum Access: String {
 enum Risk: Int { case none, low, medium, high }
 
 enum Capability: String, CaseIterable {
-    case systemInfo = "system.info", systemClipboard = "system.clipboard", systemPower = "system.power", systemAdmin = "system.admin", systemKernel = "system.kernel"
+    case systemInfo = "system.info", systemClipboard = "system.clipboard", systemPower = "system.power", systemAdmin = "system.admin", systemKernel = "system.kernel", instances = "instances.manage"
     case settingsRead = "settings.read", settingsWrite = "settings.write", settingsAdmin = "settings.admin"
     case appsLaunch = "apps.launch", appsManage = "apps.manage"
     case installerInstall = "installer.install", installerManage = "installer.manage"
@@ -50,7 +50,7 @@ enum Capability: String, CaseIterable {
     private var row: (Access, Access, Access, Access) {
         switch self {
         case .systemInfo, .popups, .ui, .gfx, .files: return (.allow, .allow, .allow, .allow)
-        case .systemKernel: return (.allow, .deny, .deny, .deny)
+        case .systemKernel, .instances: return (.allow, .deny, .deny, .deny)
         case .systemPower, .systemAdmin, .settingsAdmin, .appsManage, .installerManage, .homeLayout, .notificationsManage, .mdmManage: return (.allow, .allow, .deny, .deny)
         case .settingsRead, .mdmStatus: return (.allow, .allow, .allow, .allow)
         case .appsLaunch: return (.allow, .allow, .allow, .ask)
@@ -78,6 +78,7 @@ enum Capability: String, CaseIterable {
         case .systemPower: return "Lock and restart"
         case .systemAdmin: return "Passcode, logs and erase"
         case .systemKernel: return "Kernel functions"
+        case .instances: return "Virtual machines"
         case .settingsRead: return "Read settings"
         case .settingsWrite: return "Change settings"
         case .settingsAdmin: return "Change protected settings"

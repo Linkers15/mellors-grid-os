@@ -1,24 +1,42 @@
 import Foundation
 
-/// Files that ship inside the IPA and are trusted because of that.
+/// The original system: files that ship inside the IPA. An instance can lay its own changes over it (see `CustomSystem`).
 struct SystemImage {
-    let apps: [AppPackage]
-    let kernel: [String: String] // name.mlx → source
+    var apps: [AppPackage]
+    var kernel: [String: String] // name.mlx → source
+    /// The VM Manager, which runs outside every instance.
+    var manager = ""
 }
 
+/// What the VM Manager gave this instance.
+struct InstanceLimits { var memory = 256, disk = 2048 } // MB
+
 final class GridKernel {
-    static let version = "1.1.0"
+    static let version = "1.2.0"
 
     let fs: GridFS
     let settings: SettingsStore
     private(set) lazy var mdm = MDM(self)
     weak var host: GridHost?
     private var image = SystemImage(apps: [], kernel: [:])
+    private var original = SystemImage(apps: [], kernel: [:])
+    /// Which instance this is. The first one keeps the name `main`.
+    var instanceID = "main", instanceName = "Mellors Grid OS"
+    var limits = InstanceLimits() { didSet { applyQuota() } }
+    /// Starts the original system, leaving the instance's own changes to it unused.
+    var safeMode = false
+    /// Set only for the VM Manager's kernel.
+    var hypervisor: InstanceStore?
+    /// Opened by the VM Manager to look at its disk. Nothing in it is running.
+    var cold = false
     private(set) var bootTime = GridFS.now()
 
     private let lock = NSRecursiveLock()
     private var processes: [Int: GridProcess] = [:]
-    private var nextPID = 1
+    /// Counts on across instances, so a program that is still closing cannot be mistaken for a new one.
+    private static var lastPID = 0
+    private static let pidLock = NSLock()
+    private static func newPID() -> Int { pidLock.lock(); defer { pidLock.unlock() }; lastPID += 1; return lastPID }
     private var foreground: Int?
     private var permissions: [String: [String: Bool]] = [:]
     private var manifests: [String: Manifest] = [:]
@@ -39,23 +57,27 @@ final class GridKernel {
         fs = try GridFS(at: root)
         settings = SettingsStore(fs: fs)
         settings.onChange = { [unowned self] k in
-            fs.quota = Int(settings.num("storage.quota")) << 20
+            applyQuota()
             host?.settingsChanged(k)
             broadcast("settings", .str(k))
         }
         fs.onChange = { [unowned self] p in if !p.hasPrefix("/System") { broadcast("files", .str(p)) } }
-        fs.quota = Int(settings.num("storage.quota")) << 20
+        applyQuota()
     }
+    private func applyQuota() { fs.quota = min(limits.disk, Int(settings.num("storage.quota"))) << 20 }
 
     private func readJSON(_ p: String) -> JSON { (try? JSON.parse(fs.readText(p))) ?? .null }
 
     // MARK: Boot
 
-    func boot(_ image: SystemImage) throws {
-        self.image = image
+    func boot(_ given: SystemImage) throws {
+        original = given
+        let custom = safeMode ? CustomSystem.Result(image: given) : CustomSystem(fs: fs).apply(to: given)
+        image = custom.image
         bootTime = GridFS.now()
         for d in ["/System/Config", "/System/Kernel", "/System/Apps", "/Apps", "/Data", "/tmp", "/Home/Documents", "/Home/Downloads", "/Home/Photos", "/Home/Recordings", "/Home/Scripts", "/Home/.Trash"] where !fs.exists(d) { try fs.mkdir(d) }
-        // System code is always replaced by the copy in the IPA, so changes on disk can never stick.
+        // System code is always written again from the image, so nothing running in the instance can change it for good.
+        for d in try fs.list("/System/Apps") where !image.apps.contains(where: { $0.manifest.id == d.name }) { try fs.remove(d.path) }
         for (n, s) in image.kernel where (try? fs.readText("/System/Kernel/" + n)) != s { try fs.write("/System/Kernel/" + n, s) }
         for p in image.apps {
             let dir = "/System/Apps/" + p.manifest.id
@@ -76,20 +98,35 @@ final class GridKernel {
             home = readJSON("/System/Config/home.json").object ?? [:]
             notes = (readJSON("/System/Config/notifications.json")["history"].array ?? []).map(Note.init)
             scheduled = (readJSON("/System/Config/notifications.json")["scheduled"].array ?? []).map(Note.init)
-            secure = readJSON("/System/Config/secure.json")
         }
+        loadSecure()
         if fs.exists("/System/Staging") { try fs.remove("/System/Staging") }
-        mdm.load()
         locked = settings.bool("lock.enabled") || hasPasscode
         log("normal", nil, "Grid OS \(GridKernel.version) starting")
+        for p in custom.problems { log("error", nil, p) }
         startTicker()
         try startKernelProgram("boot")
+        if safeMode { host?.toast("Safe mode: this instance is running the original system", from: "Grid OS") } else if let p = custom.problems.first { host?.toast(p, from: "Grid OS") }
+    }
+    /// The passcode and management rules, which the VM Manager also needs.
+    func loadSecure() {
+        let s = readJSON("/System/Config/secure.json")
+        sync { secure = s }
+        mdm.load()
+    }
+    /// Starts the VM Manager, which is this kernel's only program.
+    func bootManager(_ given: SystemImage) throws {
+        image = SystemImage(apps: [], kernel: ["manager.mlx": given.manager])
+        for d in ["/System/Config", "/tmp"] where !fs.exists(d) { try fs.mkdir(d) }
+        for f in try fs.list("/tmp") { try fs.remove(f.path) }
+        try startKernelProgram("manager")
     }
 
     @discardableResult
     func startKernelProgram(_ name: String) throws -> GridProcess {
+        if let running = process(app: "grid.kernel." + name) { return running }
         guard let s = image.kernel[name + ".mlx"] else { throw MLXError("There is no kernel program '\(name)'", kind: "KernelError") }
-        let p = spawn(runner: .kernel, appID: "grid.kernel." + name, name: name == "home" ? "Home Screen" : name.capitalized, manifest: nil, folder: "/System/Kernel", home: "/System/Config", args: .null, granted: [])
+        let p = spawn(runner: .kernel, appID: "grid.kernel." + name, name: ["home": "Home Screen", "nav": "Navigation Bar", "manager": "VM Manager"][name] ?? name.capitalized, manifest: nil, folder: "/System/Kernel", home: "/System/Config", args: .null, granted: [])
         p.start(s, file: name + ".mlx")
         return p
     }
@@ -98,7 +135,7 @@ final class GridKernel {
         ticker?.cancel()
         let t = DispatchSource.makeTimerSource(queue: work)
         t.schedule(deadline: .now() + 1, repeating: 1)
-        t.setEventHandler { [weak self] in self?.fireScheduled() }
+        t.setEventHandler { [weak self] in self?.fireScheduled(); self?.checkMemory() }
         t.resume()
         ticker = t
     }
@@ -107,7 +144,8 @@ final class GridKernel {
         for p in running() { p.kill() }
         sync { processes = [:]; foreground = nil }
         host?.restart()
-        do { try boot(image) } catch { log("error", nil, "Restart failed: \(error)") }
+        if cold { return }
+        do { try boot(original) } catch { log("error", nil, "Restart failed: \(error)") }
     }
     func shutDown() {
         ticker?.cancel()
@@ -127,8 +165,7 @@ final class GridKernel {
 
     private func spawn(runner: Runner, appID: String, name: String, manifest: Manifest?, folder: String, home: String?, args: JSON, granted: Set<Capability>) -> GridProcess {
         let p: GridProcess = sync {
-            let pid = nextPID
-            nextPID += 1
+            let pid = GridKernel.newPID()
             let p = GridProcess(pid: pid, runner: runner, appID: appID, name: name, manifest: manifest, folder: folder, home: home ?? "/tmp/script-\(pid)", args: args, granted: granted, kernel: self)
             processes[pid] = p
             return p
@@ -153,6 +190,36 @@ final class GridKernel {
         }
         host?.didExit(p)
         broadcast("processes")
+        // A changed part of the system that breaks is replaced by the original, so an instance always stays usable.
+        let part = p.appID.replacingOccurrences(of: "grid.kernel.", with: "") + ".mlx"
+        if p.runner == .kernel, failure != nil || part != "boot.mlx", !p.wasStopped, let good = original.kernel[part], image.kernel[part] != good {
+            image.kernel[part] = good
+            log("error", p, "The changed \(p.name) stopped, so the original took over")
+            host?.toast("The changed \(p.name) stopped working. The original is used until you restart.", from: "Grid OS")
+            work.async { [self] in _ = try? startKernelProgram(String(part.dropLast(4))) }
+        }
+    }
+
+    // MARK: Memory
+
+    /// What Mellorix programs hold, in bytes. Each program also counts for a fixed amount for its code and thread.
+    var memoryUsed: Int { running().reduce(0) { $0 + $1.memory + GridKernel.perProgram } }
+    static let perProgram = 1 << 20
+
+    /// Asks programs to count what they hold, and closes some if together they hold more than the instance was given.
+    func checkMemory() {
+        let list = running(), limit = limits.memory << 20
+        for p in list { p.requestMeasure() }
+        var over = memoryUsed - limit
+        guard over > 0 else { return }
+        // Apps nobody is looking at go first, the longest open ones before the rest.
+        let apps = list.filter { $0.runner != .kernel }
+        for p in apps.filter({ !$0.visible }) + apps.filter(\.visible).sorted(by: { $0.memory > $1.memory }) where over > 0 {
+            over -= p.memory + GridKernel.perProgram
+            log("error", p, "Closed to free memory. This instance has \(limits.memory) MB")
+            host?.toast(p.visible ? "\(p.name) was closed because it needs more memory than this instance has (\(limits.memory) MB)" : "\(p.name) was closed to free memory", from: "Grid OS")
+            p.kill()
+        }
     }
 
     /// The display calls this whenever a different app (or none) fills the screen.
@@ -164,6 +231,13 @@ final class GridKernel {
         }
         if old !== new { old?.visible = false }
         new?.visible = true
+        if old !== new { broadcast("front", new.map { .str($0.appID) } ?? .null) }
+    }
+
+    /// What the Back button does.
+    func goBack() {
+        let p = sync { foreground.flatMap { processes[$0] } }
+        (p ?? process(app: "grid.kernel.home"))?.post(.back)
     }
 
     private func isSystem(_ id: String) -> Bool { sync { systemIDs.contains(id) } }
@@ -485,7 +559,7 @@ final class GridKernel {
         try saveSecure(["salt": .str(salt), "hash": .str(hash(new, salt)), "fails": 0])
     }
     func lockScreen() {
-        guard settings.bool("lock.enabled") || hasPasscode else { return }
+        guard hypervisor == nil, settings.bool("lock.enabled") || hasPasscode else { return }
         sync { locked = true }
         host?.setLocked(true)
         broadcast("lock")
@@ -533,6 +607,9 @@ final class GridKernel {
     func authorize(_ p: GridProcess, _ path: String, write: Bool, recursive: Bool = false) throws -> String {
         let q = GridFS.normalize(path, base: "/Home")
         func no(_ m: String) -> MLXError { MLXError("\(q): \(m)", kind: "PermissionError") }
+        // Even system programs stay out of these. An instance can have its own, written by anyone.
+        let vault = "/System/Config/secure.json"
+        if GridFS.contains(vault, q) || (write && GridFS.contains(CustomSystem.root, q)) || (recursive && ["/", "/System", "/System/Config"].contains(q)) { throw no("private to Grid OS itself") }
         if p.runner == .kernel { return q }
         if recursive, ["/", "/Home", "/tmp", "/Data", "/System"].contains(q) { throw no("choose the items inside this folder instead") }
         if GridFS.contains("/System", q) {

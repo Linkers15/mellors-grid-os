@@ -93,6 +93,8 @@ final class GridProcess {
         self.pid = pid; self.runner = runner; self.appID = appID; self.name = name; self.manifest = manifest
         self.folder = folder; self.home = home; self.args = args; self.granted = granted; self.kernel = kernel
         vm.process = self
+        vm.onMeasure = { [unowned self] in measure() }
+        vm.requestMeasure()
         vm.onPrint = { [unowned self] in self.write($0) }
         vm.loadSource = { [unowned self] path in
             let full = GridFS.normalize(path, base: self.folder)
@@ -124,6 +126,28 @@ final class GridProcess {
         return c.access(runner) == .allow || (c.access(runner) == .ask && granted.contains(c))
     }
 
+    // MARK: Memory
+
+    private var held = 0
+    private var nextMeasure = 0.0
+    /// Bytes this program's data took up when it was last counted.
+    var memory: Int { lock.lock(); defer { lock.unlock() }; return held }
+    func requestMeasure() { vm.requestMeasure() }
+    private func measure() {
+        let t0 = Date().timeIntervalSince1970
+        guard t0 >= nextMeasure else { return }
+        var from: [Value] = screens
+        for t in timers.values { from.append(t.fn) }
+        for l in listeners.values { from.append(contentsOf: l) }
+        for t in tables { from.append(contentsOf: Array(t.values)) }
+        if let l = loop { from.append(l.fn) }
+        let n = vm.measure(from)
+        // Counting takes at most a twentieth of the time, however much there is to count.
+        let now = Date().timeIntervalSince1970
+        nextMeasure = now + (now - t0) * 20
+        lock.lock(); held = n; lock.unlock()
+    }
+
     // MARK: Called from any thread
 
     func start(_ source: String, file: String) {
@@ -152,6 +176,7 @@ final class GridProcess {
     }
     var isFinished: Bool { lock.lock(); defer { lock.unlock() }; return finished }
     func kill() { vm.stop(); lock.lock(); lock.signal(); lock.unlock() }
+    var wasStopped: Bool { vm.isStopped }
     /// Waits until everything queued so far has been handled.
     @discardableResult
     func settle(_ seconds: Double = 10) -> Bool {
@@ -203,12 +228,14 @@ final class GridProcess {
         if let l = loop, visible { due = min(due, l.next) }
         lock.lock()
         if queue.isEmpty, !vm.isStopped {
-            let wait = due - Date().timeIntervalSince1970 * 1000
-            if wait > 0 { _ = wait.isFinite ? lock.wait(until: Date(timeIntervalSinceNow: wait / 1000)) : lock.wait(until: Date(timeIntervalSinceNow: 5)) }
+            // Short enough for any clock, whatever delay the program asked for.
+            let wait = min(5000, due - Date().timeIntervalSince1970 * 1000)
+            if wait > 0 { _ = lock.wait(until: Date(timeIntervalSinceNow: wait / 1000)) }
         }
         lock.unlock()
         try drain()
         guard !vm.isStopped else { return }
+        vm.measureIfAsked()
         let now = Date().timeIntervalSince1970 * 1000
         if !paused {
             for (id, t) in timers.sorted(by: { $0.value.due < $1.value.due }) where t.due <= now {

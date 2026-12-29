@@ -30,6 +30,8 @@ final class HeadlessHost: GridHost {
     func didExit(_ p: GridProcess) { sync { frames[p.pid] = nil }; note("exit \(p.name)") }
     func goHome() { front = nil; kernel.setForeground(nil); note("home") }
     func showSwitcher() { note("switcher") }
+    func goBack() { note("back"); kernel.goBack() }
+    func startInstance(_ id: String, safe: Bool) { note("start \(id)\(safe ? " safe" : "")") }
     func setLocked(_ l: Bool) { locked = l }
     func restart() { note("restart") }
     func settingsChanged(_ key: String) {}
@@ -52,7 +54,7 @@ final class HeadlessHost: GridHost {
         if let f = deviceReplies[s] { return try f(a) }
         switch s {
         case "info": return ["model": "Headless", "battery": 0.8, "charging": false, "online": true, "width": 390, "height": 844]
-        case "haptic", "sound", "clipboard.set", "panel.close", "web.go", "web.load", "web.close", "web.clear": return .null
+        case "haptic", "sound", "clipboard.set", "panel.close", "instance.removed", "web.go", "web.zoom", "web.load", "web.close", "web.clear": return .null
         default: throw MLXError("\(s) needs a real device", kind: "DeviceError")
         }
     }

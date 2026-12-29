@@ -35,7 +35,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) { done([]) }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
-        if let app = response.notification.request.content.userInfo["app"] as? String { OSModel.shared.openWhenReady(app) }
+        if let app = response.notification.request.content.userInfo["app"] as? String { OSModel.shared.openWhenReady(app, in: response.notification.request.content.userInfo["instance"] as? String ?? "main") }
         done()
     }
 }

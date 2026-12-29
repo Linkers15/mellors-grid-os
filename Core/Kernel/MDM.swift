@@ -4,7 +4,10 @@ import Foundation
 /// capabilities, and control installs. It governs only what happens inside Grid OS.
 final class MDM {
     static let path = "/System/Config/mdm.json"
-    private let kernel: GridKernel
+    /// Holds on to the kernel, which has to outlive every program it started.
+    private var kernel: GridKernel!
+    /// For a kernel that never started anything and is no longer needed.
+    func letGo() { kernel = nil }
     private let lock = NSLock()
     private var policy: JSON = .null
 

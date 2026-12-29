@@ -23,7 +23,8 @@
 | `system.lockState()` | `system.kernel` | Whether the device is locked and has a passcode. |
 | `system.log(message)` | `system.info` | Writes to the system log. |
 | `system.logs()` | `system.admin` | Recent log entries, newest first. |
-| `system.on(event, action)` | `system.info` | Runs a function on `foreground`, `background`, `settings`, `files`, `apps`, `notifications`, `home`, `processes`, `permissions`, `open` or `back`. For `back`, return true to stop the screen from closing. |
+| `system.memory()` | `system.info` | Memory of this Grid OS instance in bytes: `{limit, used}`. Counts the data Mellorix programs hold, not web pages. |
+| `system.on(event, action)` | `system.info` | Runs a function on `foreground`, `background`, `settings`, `files`, `apps`, `notifications`, `home`, `front`, `processes`, `permissions`, `open` or `back`. For `back`, return true to stop the screen from closing. |
 | `system.paste()` | `system.clipboard` | Text on the clipboard, or null. |
 | `system.restart()` | `system.power` | Closes everything and starts Grid OS again. |
 | `system.setPasscode(old, new)` | `system.admin` | Changes the passcode. An empty new one removes it. |
@@ -50,6 +51,7 @@
 
 | Function | Needs | What it does |
 |---|---|---|
+| `apps.back()` | `apps.manage` | Does what the Back button does in the open app or on the Home Screen. |
 | `apps.check(source)` | `system.info` | Checks Mellorix code without running it. Returns null, or `{message, line}`. |
 | `apps.docs()` | `system.info` | Every API function with its signature, for editors and help. |
 | `apps.extract(answer)` | `system.info` | The code in an AI model's answer, without the talk around it. |
@@ -121,10 +123,12 @@
 | `web.clearData()` | `web.view` | Deletes this app's cookies and site data. |
 | `web.close(id)` | `web.view` | Frees a page that will not be shown again. |
 | `web.eval(id, script)` | `web.view` | Runs JavaScript in a page and returns the result. |
+| `web.file(path)` | `web.view` | The address that shows a file from the disk as a web page. Only the Browser can open it. |
 | `web.find(id, text)` | `web.view` | Finds text in a page. Returns whether it was there. |
 | `web.go(id, action)` | `web.view` | Controls a page: `back`, `forward`, `reload` or `stop`. |
 | `web.load(id, url)` | `web.view` | Sends an open page to another address. |
-| `web.view(url?, html?, id?)` | `web.view` | A web page. Give an address or HTML. `onChange` gets `{url, title, loading, progress, canGoBack, canGoForward}`, `onMessage` gets whatever the page passes to `mellorix.send(…)`. |
+| `web.view(url?, html?, id?)` | `web.view` | A web page. Give an address or HTML. `onChange` gets `{url, title, loading, progress, canGoBack, canGoForward}`, `onMessage` gets whatever the page passes to `mellorix.send(…)`, `onOpen` gets the address and ID of a page that asked for a new window. |
+| `web.zoom(id, size)` | `web.view` | Makes a page larger or smaller. 1 is the normal size. |
 
 ## HTTP/HTTPS — `http`
 
@@ -170,7 +174,7 @@
 | `ui.slider(value?, onChange?)` | `ui.draw` | A slider. `min`, `max`, `step`. |
 | `ui.spacer(size?)` | `ui.draw` | Empty space. Without a size it takes all that is left. |
 | `ui.spinner()` | `ui.draw` | Shows that work is going on. |
-| `ui.stack(children?)` | `ui.draw` | Layers children on top of each other. `align`. |
+| `ui.stack(children?)` | `ui.draw` | Layers children on top of each other. `align`, and `press` to react to touch like a button, with `label` for VoiceOver. |
 | `ui.tabs(value?, items?, onChange?)` | `ui.draw` | A tab bar. Items are `{value, label, symbol}`. |
 | `ui.text(value?)` | `ui.draw` | Text. `size`, `weight`, `color`, `align`, `lines`, `mono`, `italic`, `strike`. |
 | `ui.title(value?)` | `ui.draw` | Large bold text. |
@@ -290,6 +294,42 @@
 | `mdm.status()` | `mdm.status` | Whether Grid OS is managed, by whom, and what the rules do. |
 | `mdm.sync()` | `mdm.manage` | Fetches the newest profile from its address. |
 | `mdm.unenroll(code?)` | `mdm.manage` | Removes management. |
+
+## VM Manager — `instances`
+
+| Function | Needs | What it does |
+|---|---|---|
+| `instances.addApp(id, path)` | `instances.manage` | Makes a .mgapp file of the VM Manager a system app of the instance, with full access. Returns its name. |
+| `instances.copyIn(id, from, folder)` | `instances.manage` | Copies a file of the VM Manager, such as one picked from iOS, onto an instance's disk. Returns its path. |
+| `instances.copyOut(id, path)` | `instances.manage` | Copies a file from an instance's disk to the VM Manager, which can then send it to iOS. Returns its path there. |
+| `instances.create(name)` | `instances.manage` | Makes an instance with the original system and default settings. Returns its ID. |
+| `instances.delete(id, path)` | `instances.manage` | Deletes a file or folder from an instance's disk. |
+| `instances.distro(id, changes?)` | `instances.manage` | The name, version, author and notes of an instance's distribution. Changes them if given. |
+| `instances.duplicate(id, name)` | `instances.manage` | Copies an instance with everything in it. Returns the new ID. |
+| `instances.erase(id, system?)` | `instances.manage` | Deletes the apps, files and settings of an instance, and with `system` its changes to the system too. |
+| `instances.exportDistro(id)` | `instances.manage` | Packs the changed system and settings into a distribution file others can use. Returns its path. |
+| `instances.files(id, path)` | `instances.manage` | What is in a folder on an instance's disk. |
+| `instances.inspectDistro(path)` | `instances.manage` | What a distribution file holds: `{name, version, author, notes, apps, programs, removed}`. |
+| `instances.limits()` | `instances.manage` | The smallest and largest memory and disk in MB, and the free space on this device in bytes. |
+| `instances.list()` | `instances.manage` | Every instance with its memory, disk, passcode state and distribution. |
+| `instances.mkdir(id, path)` | `instances.manage` | Makes a folder on an instance's disk. |
+| `instances.move(id, by)` | `instances.manage` | Moves an instance up or down in the list. |
+| `instances.option(key, value?)` | `instances.manage` | Reads or saves a choice of the VM Manager itself. |
+| `instances.read(id, path)` | `instances.manage` | The text of a file on an instance's disk. |
+| `instances.remove(id)` | `instances.manage` | Deletes an instance and its disk. |
+| `instances.removeApp(id, part)` | `instances.manage` | Leaves a system app out. |
+| `instances.rename(id, from, to)` | `instances.manage` | Moves or renames a file on an instance's disk. |
+| `instances.reset(id, part?)` | `instances.manage` | Goes back to the original of one part, or of the whole system. |
+| `instances.set(id, changes)` | `instances.manage` | Changes `name`, `symbol`, `color`, `memory` or `disk`. |
+| `instances.setSetting(id, key, value)` | `instances.manage` | Changes a setting of an instance. |
+| `instances.setSource(id, part, file, text)` | `instances.manage` | Changes one file. Code with a mistake is refused. Null text deletes the file. |
+| `instances.settings(id)` | `instances.manage` | The settings of an instance with their values. |
+| `instances.source(id, part, file)` | `instances.manage` | The text of one file of a program or system app, as the instance uses it. |
+| `instances.start(id, safe?)` | `instances.manage` | Leaves the VM Manager and starts an instance. In safe mode it uses the original system. |
+| `instances.system(id)` | `instances.manage` | The programs and system apps of an instance: `{id, name, program, changed, removed, added, version, symbol, colors, files}`. |
+| `instances.unlock(id, passcode)` | `instances.manage` | Enters an instance's passcode, which its files and system need. Returns `{ok, wait}`. |
+| `instances.useDistro(id, path)` | `instances.manage` | Replaces the system of an instance with a distribution. Apps and files stay. |
+| `instances.write(id, path, text)` | `instances.manage` | Saves a text file on an instance's disk. A system file becomes a change to the system, and is checked first. |
 
 ## Built in — `math`
 

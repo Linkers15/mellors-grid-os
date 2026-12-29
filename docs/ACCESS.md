@@ -19,6 +19,7 @@ What runs the code decides the most it can ever do.
 | `system.power` | Lock and restart | Yes | Yes | No | No |
 | `system.admin` | Passcode, logs and erase | Yes | Yes | No | No |
 | `system.kernel` | Kernel functions | Yes | No | No | No |
+| `instances.manage` | Virtual machines | Yes | No | No | No |
 | `settings.read` | Read settings | Yes | Yes | Yes | Yes |
 | `settings.write` | Change settings | Yes | Yes | **Ask** | **Ask** |
 | `settings.admin` | Change protected settings | Yes | Yes | No | No |

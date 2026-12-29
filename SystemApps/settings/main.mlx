@@ -110,9 +110,13 @@ view AppExtras() {
             ui.item(a.name, fn() { openApp(a.id) }, app: a.id, key: a.id, subtitle: a.system ? "Part of Grid OS" : "Version ${a.version}", value: size(a.size + a.dataSize), chevron: true)
         }
     }
+    let m = system.memory()
+    ui.section("Memory: ${size(m.used)} of ${size(m.limit)}", footer: "The VM Manager decides how much there is. When it runs out, apps in the background close first.") {
+        ui.column(padding: 14) { ui.progress(m.used / m.limit) }
+    }
     ui.section("Running now") {
         for p in apps.running() {
-            ui.item(p.name, key: "p${p.pid}", subtitle: p.runner == "kernel" ? "Kernel program" : "Process ${p.pid}") {
+            ui.item(p.name, key: "p${p.pid}", subtitle: (p.runner == "kernel" ? "Kernel program" : "Process ${p.pid}") + ", ${size(p.memory)}") {
                 if p.runner != "kernel" && p.app != "grid.settings" { ui.button("Close", fn() { apps.kill(p.pid) }, kind: "tinted", danger: true) }
             }
         }
@@ -287,7 +291,9 @@ view AboutPage() {
                 let n = popups.prompt("Device name", value: i.name)
                 if n?.trim() { settings.set("system.name", n.trim()) }
             }, value: i.name, chevron: true)
-            ui.item("Grid OS version", value: i.version)
+            ui.item("Grid OS version", value: i.version + (i.safeMode ? " (safe mode)" : ""))
+            ui.item("Instance", value: i.instance)
+            ui.item("Memory", value: size(system.memory().limit))
             ui.item("Mellorix APIs", value: str(apps.docs().length) + " functions")
             ui.item("Running on", value: "${i.model ?? ""} ${i.ios ?? ""}".trim())
             ui.item("Up for", value: "${math.floor(i.uptime / 60000)} min")
@@ -317,7 +323,7 @@ ui.run(view() {
             let m = mdm.status()
             ui.item("Device management", fn() { ui.push(ManagementPage) }, symbol: "building.2.fill", color: "indigo", value: m.managed ? m.organization : "Off", chevron: true)
         }
-        for group in [["appearance", "home", "lock", "status", "display", "accessibility"], ["notifications", "sound", "network", "web", "datetime", "camera"], ["apps", "store", "storage"], ["privacy", "security", "developer"]] {
+        for group in [["appearance", "home", "lock", "status", "navigation", "display", "accessibility"], ["notifications", "sound", "network", "web", "datetime", "camera"], ["apps", "store", "storage"], ["privacy", "security", "developer"]] {
             ui.section {
                 for id in group {
                     let s = schema.sections.find(fn(x) => x.id == id)

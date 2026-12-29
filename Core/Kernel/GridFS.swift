@@ -188,7 +188,7 @@ final class GridFS {
             let n = try need(path)
             guard !n.isDir else { throw MLXError("\(path) is a folder", kind: "FileError") }
             guard let b = n.blob else { return Data() }
-            guard let d = try? Data(contentsOf: blobs.appendingPathComponent(String(b))) else { throw MLXError("\(path) could not be read", kind: "FileError") }
+            guard let d = try? Data(contentsOf: blobs.appendingPathComponent(String(b)), options: .mappedIfSafe) else { throw MLXError("\(path) could not be read", kind: "FileError") }
             return d
         }
     }

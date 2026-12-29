@@ -48,6 +48,10 @@ protocol GridHost: AnyObject {
     func didExit(_ p: GridProcess)
     func goHome()
     func showSwitcher()
+    /// The Back button of the navigation bar.
+    func goBack()
+    /// Leaves the VM Manager and starts an instance. There is no way back except opening the app again.
+    func startInstance(_ id: String, safe: Bool)
     func setLocked(_ locked: Bool)
     func restart()
     func settingsChanged(_ key: String)

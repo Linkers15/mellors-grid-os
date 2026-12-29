@@ -4,9 +4,10 @@ A mobile operating system that runs as an iOS app (iOS 16.4 or later, iPhone and
 
 | Folder | What is in it |
 |---|---|
-| `Core/` | The Mellorix language, the kernel, the filesystem and the 19 APIs. Plain Swift that also builds on Linux |
+| `Core/` | The Mellorix language, the kernel, the filesystem and the 20 APIs. Plain Swift that also builds on Linux |
 | `App/` | The iOS side: draws interfaces with SwiftUI and connects camera, microphone, WebKit and so on |
 | `Kernel/` | Boot, Lock Screen, Home Screen and control panel, in Mellorix |
+| `Manager/` | The VM Manager, in Mellorix |
 | `SystemApps/` | Settings, Files, GridStore, Browser, Camera, Photos, Clock, Notes, Terminal and the IDE, in Mellorix |
 | `Store/` | The GridStore catalog and the source of its apps |
 | `CLI/` | `mlx`, a command line tool to run, check and package Mellorix |
@@ -41,6 +42,8 @@ ui.run(view() {
 Programs that only print and ask questions also run on a computer, with `swift run mlx run file.mlx`.
 
 ### With an AI model
+
+Grid OS opens in the **VM Manager**. Each instance there is a complete Grid OS with its own disk, memory, apps, files and passcode. You can look at its files, change its system programs and apps, and share the result as a distribution file. See [Instances and custom systems](docs/INSTANCES.md).
 
 [Run a model that knows Mellorix on your iPhone](docs/AI.md). It writes apps and device management profiles, and the IDE checks and repairs what you paste.
 

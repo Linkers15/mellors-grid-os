@@ -4,7 +4,7 @@ enum UIAPI {
     /// name, positional parameters, whether it holds children, description.
     static let elements: [(String, [String], Bool, String)] = [
         ("screen", ["title"], true, "A full screen with a title bar. Takes `actions` (a list of `{symbol, title, action}`), `scroll`, `back`, `search` and `onSearch`."),
-        ("column", [], true, "Stacks children top to bottom. `gap`, `align`."), ("row", [], true, "Places children side by side. `gap`, `align`."), ("stack", [], true, "Layers children on top of each other. `align`."),
+        ("column", [], true, "Stacks children top to bottom. `gap`, `align`."), ("row", [], true, "Places children side by side. `gap`, `align`."), ("stack", [], true, "Layers children on top of each other. `align`, and `press` to react to touch like a button, with `label` for VoiceOver."),
         ("scroll", [], true, "Scrolls its children. `horizontal`."), ("grid", ["columns"], true, "Equal columns. `gap`."), ("section", ["title"], true, "A titled group of rows. `footer`."), ("card", [], true, "A rounded box."),
         ("text", ["value"], false, "Text. `size`, `weight`, `color`, `align`, `lines`, `mono`, `italic`, `strike`."), ("title", ["value"], false, "Large bold text."), ("markdown", ["value"], false, "Text with simple Markdown."),
         ("button", ["label", "onTap"], false, "A button. `symbol`, `kind` (`filled`, `tinted`, `plain`), `danger`, `disabled`."), ("item", ["title", "onTap"], true, "A row in a section. `subtitle`, `value`, `symbol`, `color`, `app`, `chevron`, `danger`. Children appear on the right."),

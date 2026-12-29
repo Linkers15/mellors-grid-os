@@ -32,5 +32,5 @@ ui.run(view() {
     fs.write(marker, time.now())
 }
 
-for program in ["home", "panel", "lock"] { system.start(program) }
+for program in ["home", "nav", "panel", "lock"] { system.start(program) }
 system.log("Boot finished")

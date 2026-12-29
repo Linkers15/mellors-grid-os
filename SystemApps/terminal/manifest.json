@@ -1,5 +1,5 @@
 {
-  "id": "grid.terminal", "name": "Terminal", "version": "1.0.0", "author": "Mellors", "summary": "A command line for Grid OS.", "developerOnly": true,
+  "id": "grid.terminal", "name": "Terminal", "version": "1.2.0", "author": "Mellors", "summary": "A command line for Grid OS.", "developerOnly": true,
   "icon": {"symbol": "terminal.fill", "colors": ["#2C2C2E", "#000000"]},
   "permissions": ["fs.read", "fs.write", "apps.manage", "installer.install", "installer.manage", "http.request", "settings.write", "settings.admin", "system.admin", "system.power", "notifications.post"]
 }

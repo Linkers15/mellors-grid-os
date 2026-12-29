@@ -19,7 +19,7 @@ enum AppsAPI {
         }
         b.add("apps", "list()", .appsManage, "Installed apps with their manifests and sizes.") { vm, _ in Value(.arr(vm.kernel.appList())) }
         b.add("apps", "running()", .appsManage, "Running programs.") { vm, _ in
-            Value(.arr(vm.kernel.running().map { ["pid": JSON($0.pid), "app": .str($0.appID), "name": .str($0.name), "runner": .str($0.runner.rawValue), "visible": .bool($0.visible), "started": .num($0.started)] }))
+            Value(.arr(vm.kernel.running().map { ["pid": JSON($0.pid), "app": .str($0.appID), "name": .str($0.name), "runner": .str($0.runner.rawValue), "visible": .bool($0.visible), "started": .num($0.started), "memory": JSON($0.memory + GridKernel.perProgram)] }))
         }
         b.add("apps", "kill(pid)", .appsManage, "Force closes a program. Kernel programs cannot be closed.") { vm, a in
             guard let p = vm.kernel.process(try a.int(0)) else { return .bool(false) }
@@ -27,6 +27,7 @@ enum AppsAPI {
             p.kill()
             return .bool(true)
         }
+        b.add("apps", "back()", .appsManage, "Does what the Back button does in the open app or on the Home Screen.") { vm, _ in vm.kernel.host?.goBack(); return null }
         b.add("apps", "switcher()", .appsManage, "Shows the app switcher.") { vm, _ in vm.kernel.host?.showSwitcher(); return null }
 
         func run(_ vm: VM, _ name: String, _ source: String, _ folder: String, _ args: JSON, _ out: Value, _ exit: Value) throws -> Value {

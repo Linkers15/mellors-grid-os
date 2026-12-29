@@ -7,6 +7,12 @@ final class ScreenTests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
         app.launch()
+        // Grid OS always opens in the VM Manager.
+        XCTAssertTrue(press("Start Mellors Grid OS").waitForExistence(timeout: 60), "The VM Manager did not appear")
+    }
+    private func press(_ name: String) -> XCUIElement { app.descendants(matching: .any)["press-" + name].firstMatch }
+    private func start() {
+        press("Start Mellors Grid OS").tap()
         let unlock = app.buttons["Unlock"]
         XCTAssertTrue(unlock.waitForExistence(timeout: 60), "Grid OS did not start")
         shot("Lock Screen")
@@ -29,9 +35,48 @@ final class ScreenTests: XCTestCase {
         a.lifetime = .keepAlways
         add(a)
     }
-    private func goHome() { app.descendants(matching: .any)["home-bar"].firstMatch.tap(); XCTAssertTrue(icon("Settings").waitForExistence(timeout: 5)) }
+    private func goHome() { press("Home").tap(); XCTAssertTrue(icon("Settings").waitForExistence(timeout: 5)) }
+
+    func testVMManager() {
+        shot("VM Manager")
+        app.buttons["New instance"].firstMatch.tap()
+        app.buttons["Default Grid OS"].firstMatch.tap()
+        let field = app.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        let tip = app.buttons["Continue"]
+        if tip.waitForExistence(timeout: 2) { tip.tap() }
+        shot("New instance name")
+        app.buttons["OK"].tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Files'")).firstMatch.waitForExistence(timeout: 10))
+        shot("Instance")
+        tapRow("System"); Thread.sleep(forTimeInterval: 1); shot("System")
+        tapRow("Navigation bar"); Thread.sleep(forTimeInterval: 1); shot("System part")
+        tapRow("nav.mlx"); Thread.sleep(forTimeInterval: 1); shot("System code")
+    }
+
+    func testNavigationAndBrowser() {
+        start()
+        icon("Notes").tap()
+        XCTAssertTrue(app.staticTexts["No notes"].waitForExistence(timeout: 10))
+        goHome()
+        icon("Clock").tap(); XCTAssertTrue(app.staticTexts["World Clock"].waitForExistence(timeout: 10) || app.buttons["World Clock"].exists)
+        press("Open apps").tap(); Thread.sleep(forTimeInterval: 1); shot("Open apps")
+        press("Back").tap(); Thread.sleep(forTimeInterval: 1)
+        press("Back").tap(); XCTAssertTrue(icon("Settings").waitForExistence(timeout: 5))
+        // Makes a web page in Files and opens it in the Browser.
+        icon("Files").tap()
+        tapRow("Documents")
+        app.buttons["Add"].firstMatch.tap(); app.buttons["New web page"].firstMatch.tap(); app.buttons["OK"].firstMatch.tap()
+        Thread.sleep(forTimeInterval: 1); press("Back").tap(); Thread.sleep(forTimeInterval: 1)
+        if !app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'index.html'")).firstMatch.exists { press("Back").tap(); Thread.sleep(forTimeInterval: 1) }
+        tapRow("index.html"); app.buttons["Open in Browser"].firstMatch.tap()
+        let hello = app.webViews.staticTexts["Hello"].waitForExistence(timeout: 20)
+        shot("Page from disk")
+        XCTAssertTrue(hello, "The page did not show")
+    }
 
     func testEveryPreinstalledAppOpens() {
+        start()
         shot("Home")
         for (name, sees) in [("Settings", "Appearance"), ("Files", "Documents"), ("GridStore", "Browse"), ("Clock", "World Clock"), ("Notes", "No notes"), ("Photos", "No photos yet"), ("Browser", "Bookmarks")] {
             icon(name).tap()
@@ -42,6 +87,7 @@ final class ScreenTests: XCTestCase {
     }
 
     func testDirectScriptWarnsFirst() {
+        start()
         icon("Files").tap()
         tapRow("Scripts")
         tapRow("hello.mlx")
@@ -55,6 +101,7 @@ final class ScreenTests: XCTestCase {
     }
 
     func testDeveloperModeAddsTerminal() {
+        start()
         icon("Settings").tap()
         tapRow("Developer")
         let toggle = app.switches.firstMatch

@@ -14,6 +14,7 @@ fn look(f) {
         "m4a", "mp3", "wav" => ["waveform", "pink"]
         "mlx" => ["curlybraces", "purple"]
         "mgapp" => ["shippingbox.fill", "orange"]
+        "html", "htm" => ["globe", "blue"]
         "json", "csv" => ["tablecells", "teal"]
         _ => ["doc.text", "gray"]
     }
@@ -27,6 +28,13 @@ fn openFile(f) {
     match ext(f.name) {
         "jpg", "jpeg", "png", "heic", "gif", "webp" => { ui.push(view() { Picture(f) }) }
         "mlx" => { runOrEdit(f) }
+        "html", "htm" => {
+            match popups.choose(f.name, ["Open in Browser", "Edit"]) {
+                0 => { apps.launch("grid.browser", {path: f.path}) }
+                1 => { editFile(f) }
+            }
+        }
+        "pdf", "svg", "mp4", "mov", "webm" => { apps.launch("grid.browser", {path: f.path}) }
         "mgapp" => { attempt(fn() { let id = installer.install(f.path); if id != null { popups.toast("Installed") } }) }
         "m4a", "mp3", "wav" => { popups.alert(f.name, "Audio files play in the app that recorded them.") }
         _ => { editFile(f) }
@@ -48,7 +56,7 @@ fn editFile(f) {
     let locked = f.path.startsWith("/System") || f.path.startsWith("/Apps")
     ui.push(view() {
         ui.screen(f.name, scroll: false, actions: locked ? [] : [{title: text == saved ? "Saved" : "Save", action: fn() { attempt(fn() { fs.write(f.path, text); saved = text }) }}]) {
-            if ext(f.name) in ["mlx", "json"] { ui.code(text, fn(v) { text = v }, readonly: locked, grow: true) } else { ui.editor(text, fn(v) { text = v }, readonly: locked, grow: true) }
+            if ext(f.name) in ["mlx", "json", "html", "htm", "css", "js"] { ui.code(text, fn(v) { text = v }, readonly: locked, grow: true) } else { ui.editor(text, fn(v) { text = v }, readonly: locked, grow: true) }
         }
     })
 }
@@ -106,11 +114,12 @@ fn paste(dir) {
 }
 
 fn add(dir) {
-    match popups.choose("Add to this folder", ["New folder", "New text file", "New Mellorix file", "Import from iOS"]) {
+    match popups.choose("Add to this folder", ["New folder", "New text file", "New Mellorix file", "New web page", "Import from iOS"]) {
         0 => { let n = newName("New folder"); if n != null { attempt(fn() { fs.mkdir("${dir}/${n}") }) } }
         1 => { create(dir, "Untitled.txt", "") }
         2 => { create(dir, "untitled.mlx", "use ui\n\nui.run(view() {\n    ui.screen(\"Hello\") {\n        ui.text(\"Hello from Mellorix\")\n    }\n})\n") }
-        3 => { attempt(fn() { fs.importFromIOS(dir) }) }
+        3 => { create(dir, "index.html", "<!doctype html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>My page</title>\n<style>\nbody { font: 18px -apple-system, sans-serif; padding: 24px; color-scheme: light dark; }\n</style>\n</head>\n<body>\n<h1>Hello</h1>\n<p>Files next to this one, such as pictures and scripts, work too.</p>\n</body>\n</html>\n") }
+        4 => { attempt(fn() { fs.importFromIOS(dir) }) }
     }
 }
 fn create(dir, suggestion, content) {
@@ -177,6 +186,11 @@ ui.run(view() {
     }
 })
 
-fn goTo(a) { if a?.path { let i = fs.info(a.path); if i != null { openFile(i) } } }
+fn goTo(a) {
+    if a?.folder { openFolder(a.folder) }
+    if a?.edit { let i = fs.info(a.edit); if i != null { editFile(i) } }
+    openArg(a)
+}
+fn openArg(a) { if a?.path { let i = fs.info(a.path); if i != null { openFile(i) } } }
 goTo(system.args())
 system.on("open", goTo)

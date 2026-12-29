@@ -129,7 +129,7 @@ struct AppIcon: View {
         ZStack {
             LinearGradient(colors: colors.count > 1 ? colors : [.gray, Color(white: 0.3)], startPoint: .top, endPoint: .bottom)
             if let m, !m.iconFile.isEmpty {
-                GridImage(src: "/Apps/\(app)/\(m.iconFile)", cover: true, maxPixels: 256)
+                GridImage(src: (app.hasPrefix("grid.") || os.kernel?.fs.exists("/Apps/\(app)") != true ? "/System/Apps/" : "/Apps/") + "\(app)/\(m.iconFile)", cover: true, maxPixels: 256)
             } else {
                 Image(systemName: symbol(m?.symbol ?? "app.fill")).font(.system(size: size * 0.48, weight: .medium)).foregroundColor(.white)
             }

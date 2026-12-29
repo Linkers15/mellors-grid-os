@@ -9,12 +9,16 @@ enum SystemAPI {
         b.add("system", "info()", .systemInfo, "Device name, model, OS versions, battery, screen size and network state.") { vm, _ in
             guard case .map(let m) = try vm.device("info") else { return null }
             m["name"] = .str(vm.kernel.settings.str("system.name")); m["version"] = .str(GridKernel.version); m["uptime"] = num(GridFS.now() - vm.kernel.bootTime)
+            m["instance"] = .str(vm.kernel.instanceName); m["safeMode"] = .bool(vm.kernel.safeMode)
             m["runner"] = .str(vm.proc.runner.rawValue); m["appId"] = .str(vm.proc.appID)
             return .map(m)
         }
+        b.add("system", "memory()", .systemInfo, "Memory of this Grid OS instance in bytes: `{limit, used}`. Counts the data Mellorix programs hold, not web pages.") { vm, _ in
+            Value(["limit": JSON(vm.kernel.limits.memory << 20), "used": JSON(vm.kernel.memoryUsed)])
+        }
         b.add("system", "args()", .systemInfo, "What the program was started with.") { vm, _ in Value(vm.proc.args) }
         b.add("system", "log(message)", .systemInfo, "Writes to the system log.") { vm, a in vm.kernel.log("normal", vm.proc, a[0].display()); return null }
-        b.add("system", "on(event, action)", .systemInfo, "Runs a function on `foreground`, `background`, `settings`, `files`, `apps`, `notifications`, `home`, `processes`, `permissions`, `open` or `back`. For `back`, return true to stop the screen from closing.") { vm, a in vm.proc.listen(try a.str(0), try a.fn(1)); return null }
+        b.add("system", "on(event, action)", .systemInfo, "Runs a function on `foreground`, `background`, `settings`, `files`, `apps`, `notifications`, `home`, `front`, `processes`, `permissions`, `open` or `back`. For `back`, return true to stop the screen from closing.") { vm, a in vm.proc.listen(try a.str(0), try a.fn(1)); return null }
         b.add("system", "after(ms, action)", .systemInfo, "Runs a function once, later. Returns an ID for cancel.") { vm, a in num(Double(vm.proc.addTimer(try a.num(0), repeats: false, try a.fn(1)))) }
         b.add("system", "every(ms, action)", .systemInfo, "Runs a function repeatedly. Returns an ID for cancel.") { vm, a in num(Double(vm.proc.addTimer(try a.num(0), repeats: true, try a.fn(1)))) }
         b.add("system", "cancel(id)", .systemInfo, "Stops a timer.") { vm, a in if !a[0].isNull { vm.proc.cancelTimer(try a.int(0)) }; return null }

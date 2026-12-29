@@ -1,5 +1,5 @@
 {
-  "id": "grid.browser", "name": "Browser", "version": "1.0.0", "author": "Mellors", "summary": "Browse the web with WebKit.",
+  "id": "grid.browser", "name": "Browser", "version": "1.2.0", "author": "Mellors", "summary": "Browse the web with WebKit.",
   "icon": {"symbol": "safari.fill", "colors": ["#38D0F5", "#0A6CFF"]},
-  "permissions": ["web.view", "system.clipboard", "settings.write"], "opens": ["html"]
+  "permissions": ["web.view", "fs.read", "system.clipboard", "settings.write"], "opens": ["html", "htm"]
 }

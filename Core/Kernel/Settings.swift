@@ -43,7 +43,7 @@ final class SettingsStore {
 
     static let sections: [(String, String, String, String)] = [ // id, title, SF Symbol, color
         ("appearance", "Appearance", "paintbrush.fill", "blue"), ("home", "Home Screen", "square.grid.3x3.fill", "indigo"), ("lock", "Lock Screen", "lock.fill", "gray"),
-        ("status", "Status Bar", "menubar.rectangle", "gray"), ("display", "Display", "sun.max.fill", "orange"), ("accessibility", "Accessibility", "figure", "blue"),
+        ("status", "Status Bar", "menubar.rectangle", "gray"), ("navigation", "Navigation Bar", "arrowtriangle.backward.circle.fill", "indigo"), ("display", "Display", "sun.max.fill", "orange"), ("accessibility", "Accessibility", "figure", "blue"),
         ("notifications", "Notifications", "bell.badge.fill", "red"), ("sound", "Sound & Haptics", "speaker.wave.2.fill", "pink"), ("network", "Network", "network", "blue"),
         ("web", "Web", "safari.fill", "teal"), ("datetime", "Date & Time", "clock.fill", "orange"), ("camera", "Camera & Photos", "camera.fill", "gray"),
         ("apps", "Apps", "square.stack.3d.up.fill", "green"), ("store", "GridStore", "bag.fill", "blue"), ("storage", "Storage", "internaldrive.fill", "gray"),
@@ -76,6 +76,11 @@ final class SettingsStore {
         t("status.visible", "status", "Show status bar", true), t("status.seconds", "status", "Show seconds", false), t("status.battery", "status", "Show battery percentage", true),
         t("status.network", "status", "Show network status", true), t("status.app", "status", "Show current app name", false),
 
+        c("navigation.style", "navigation", "Style", "buttons", [("buttons", "Three buttons"), ("swipe", "Swipe bar")], "Buttons for Back, Home and open apps, or a bar to swipe up."),
+        c("navigation.order", "navigation", "Button order", "back", [("back", "Back on the left"), ("recents", "Back on the right")]),
+        c("navigation.animation", "navigation", "Opening apps", "zoom", [("zoom", "Grow from the icon"), ("slide", "Slide up"), ("fade", "Fade"), ("none", "No animation")]),
+        s("navigation.speed", "navigation", "Animation speed", 1, 0.5, 2, 0.25), t("navigation.haptics", "navigation", "Haptics on the buttons", true),
+
         s("display.dim", "display", "Extra dimming", 0, 0, 0.8, 0.05), s("display.warmth", "display", "Night warmth", 0, 0, 1, 0.05), t("display.awake", "display", "Keep screen on", false),
         c("display.orientation", "display", "Rotation", "auto", [("auto", "Automatic"), ("portrait", "Portrait only"), ("landscape", "Landscape only")]),
 
@@ -106,7 +111,7 @@ final class SettingsStore {
 
         x("store.repo", "store", "Repository", defaultRepo, "GitHub owner/name that GridStore pulls apps from.", p: true), x("store.branch", "store", "Branch", "main", p: true), t("store.autoUpdate", "store", "Update apps automatically", false, "Checks when GridStore opens."),
 
-        s("storage.quota", "storage", "Disk size (MB)", 2048, 256, 16384, 256, p: true), t("storage.trash", "storage", "Use Trash", true, "Deleted files go to Trash first."), c("storage.trashDays", "storage", "Empty Trash after", "30", [("1", "1 day"), ("7", "7 days"), ("30", "30 days"), ("0", "Never")]), t("storage.clearTemp", "storage", "Clear temporary files at start", true),
+        s("storage.quota", "storage", "Use at most (MB)", 16384, 256, 16384, 256, "The disk itself gets its size from the VM Manager.", p: true), t("storage.trash", "storage", "Use Trash", true, "Deleted files go to Trash first."), c("storage.trashDays", "storage", "Empty Trash after", "30", [("1", "1 day"), ("7", "7 days"), ("30", "30 days"), ("0", "Never")]), t("storage.clearTemp", "storage", "Clear temporary files at start", true),
 
         t("privacy.camera", "privacy", "Camera", true, p: true), t("privacy.microphone", "privacy", "Microphone", true, p: true), t("privacy.photos", "privacy", "Photos", true, p: true), t("privacy.contacts", "privacy", "Contacts", true, p: true),
         t("privacy.messages", "privacy", "Messages", true, p: true), t("privacy.clipboard", "privacy", "Clipboard", true, p: true), t("privacy.audit", "privacy", "Keep an access log", true, "Records each time an app uses a sensitive API.", p: true),

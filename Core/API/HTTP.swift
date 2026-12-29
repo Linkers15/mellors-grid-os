@@ -11,6 +11,11 @@ enum HTTP {
     /// Replaces the network in tests. Address rules still apply.
     static var testTransport: ((Request) throws -> Response)?
 
+    /// Why a program may not open this as a web page. Adds files on the disk to what `blockedReason` allows.
+    static func blockedPage(_ url: URL, _ s: SettingsStore, runner: Runner) -> String? {
+        LocalPages.isLocal(url) ? LocalPages.blockedReason(url, runner: runner) : blockedReason(url, s)
+    }
+
     static func blockedReason(_ url: URL, _ s: SettingsStore) -> String? {
         guard let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http", let host = url.host?.lowercased() else { return "Only http and https addresses work" }
         if !s.bool("network.enabled") { return "Internet access is turned off in Settings" }

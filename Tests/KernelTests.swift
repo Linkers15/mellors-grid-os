@@ -262,7 +262,7 @@ final class SecurityTests: XCTestCase {
     func testDocsMatchTheCode() throws {
         XCTAssertTrue(try String(contentsOfFile: repo + "/docs/ACCESS.md", encoding: .utf8).contains(Capability.matrixMarkdown()), "run: swift run mlx docs .")
         XCTAssertTrue(try String(contentsOfFile: repo + "/docs/API.md", encoding: .utf8).contains(APIRegistry.markdown()), "run: swift run mlx docs .")
-        XCTAssertEqual(APIRegistry.order.count, 19)
+        XCTAssertEqual(APIRegistry.order.count, 20)
         for (api, _) in APIRegistry.order { for e in APIRegistry.table[api]!.values { XCTAssertEqual(e.fn.capability?.api == api || e.fn.capability == .systemInfo || (["installer", "apps"].contains(api)), true, e.fn.name) } }
     }
 }

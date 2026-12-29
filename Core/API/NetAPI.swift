@@ -45,11 +45,11 @@ enum NetAPI {
         }
 
         // MARK: WebKit
-        b.add("web", "view(url?, html?, id?)", .web, "A web page. Give an address or HTML. `onChange` gets `{url, title, loading, progress, canGoBack, canGoForward}`, `onMessage` gets whatever the page passes to `mellorix.send(…)`.") { vm, a in
+        b.add("web", "view(url?, html?, id?)", .web, "A web page. Give an address or HTML. `onChange` gets `{url, title, loading, progress, canGoBack, canGoForward}`, `onMessage` gets whatever the page passes to `mellorix.send(…)`, `onOpen` gets the address and ID of a page that asked for a new window.") { vm, a in
             var p = UIAPI.props(["url", "html", "id"], a)
             if case .str(let u)? = p["url"], !u.isEmpty, u != "about:blank" {
                 guard let url = URL(string: u) else { throw MLXError("'\(u)' is not a valid address", kind: "HTTPError") }
-                if let why = HTTP.blockedReason(url, vm.kernel.settings) { throw MLXError(why, kind: "HTTPError") }
+                if let why = HTTP.blockedPage(url, vm.kernel.settings, runner: vm.proc.runner) { throw MLXError(why, kind: "HTTPError") }
             }
             p["id"] = p["id"] ?? .str("main")
             return .node(NodeObj("web", p))
@@ -57,15 +57,19 @@ enum NetAPI {
         b.add("web", "go(id, action)", .web, "Controls a page: `back`, `forward`, `reload` or `stop`.") { vm, a in try vm.device("web.go", ["id": .str(try a.str(0)), "action": .str(try a.str(1))]) }
         b.add("web", "load(id, url)", .web, "Sends an open page to another address.") { vm, a in
             guard let u = URL(string: try a.str(1)) else { throw MLXError("Not a valid address", kind: "HTTPError") }
-            if let why = HTTP.blockedReason(u, vm.kernel.settings) { throw MLXError(why, kind: "HTTPError") }
+            if let why = HTTP.blockedPage(u, vm.kernel.settings, runner: vm.proc.runner) { throw MLXError(why, kind: "HTTPError") }
             return try vm.device("web.load", ["id": .str(try a.str(0)), "url": .str(u.absoluteString)])
         }
         b.add("web", "eval(id, script)", .web, "Runs JavaScript in a page and returns the result.") { vm, a in try vm.device("web.eval", ["id": .str(try a.str(0)), "script": .str(try a.str(1))]) }
         b.add("web", "find(id, text)", .web, "Finds text in a page. Returns whether it was there.") { vm, a in try vm.device("web.find", ["id": .str(try a.str(0)), "text": .str(try a.str(1))]) }
         b.add("web", "close(id)", .web, "Frees a page that will not be shown again.") { vm, a in try vm.device("web.close", ["id": .str(try a.str(0))]) }
         b.add("web", "clearData()", .web, "Deletes this app's cookies and site data.") { vm, _ in try vm.device("web.clear") }
+        b.add("web", "file(path)", .web, "The address that shows a file from the disk as a web page. Only the Browser can open it.") { _, a in .str(LocalPages.url(try a.str(0))) }
+        b.add("web", "zoom(id, size)", .web, "Makes a page larger or smaller. 1 is the normal size.") { vm, a in try vm.device("web.zoom", ["id": .str(try a.str(0)), "size": .num(min(5, max(0.25, try a.num(1))))]) }
         b.add("web", "address(text)", .web, "Turns what someone typed into an address, using the search engine from Settings when it is not one.") { vm, a in
             let t = try a.str(0).trimmingCharacters(in: .whitespacesAndNewlines)
+            if t.hasPrefix("/Home/") || t.hasPrefix("/tmp/") { return .str(LocalPages.url(t)) }
+            if t.lowercased().hasPrefix("grid://") { return .str(t) }
             if t.range(of: "^https?://", options: [.regularExpression, .caseInsensitive]) != nil { return .str(t) }
             if t.range(of: "^(localhost|[^\\s/?#]+\\.[a-zA-Z]{2,}|\\d+\\.\\d+\\.\\d+\\.\\d+)(:\\d+)?([/?#]\\S*)?$", options: .regularExpression) != nil { return .str("https://" + t) }
             let q = t.addingPercentEncoding(withAllowedCharacters: CharacterSet.alphanumerics) ?? ""

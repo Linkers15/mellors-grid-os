@@ -153,6 +153,7 @@ struct NodeView: View {
         let size = n.num("size") ?? os.number("home.iconSize")
         return VStack(spacing: 6) {
             AppIcon(app: n.text("app") ?? "", size: size)
+                .modifier(Placed(app: n.text("app") ?? "", on: size > 30 && window.process.appID == "grid.kernel.home"))
                 .overlay(alignment: .topTrailing) {
                     if let b = n.num("badge"), b > 0 {
                         Text(b > 99 ? "99+" : formatNumber(b)).font(.system(size: 12, weight: .bold)).foregroundColor(.white).padding(.horizontal, 6).frame(minWidth: 21, minHeight: 21).background(Capsule().fill(.red)).offset(x: 8, y: -8)
@@ -240,7 +241,36 @@ private struct Rounded: ViewModifier {
 struct Tappable: ViewModifier {
     let node: ViewNode, window: GridWindow, on: Bool
     func body(content: Content) -> some View {
-        if on { content.contentShape(Rectangle()).onTapGesture { window.send(node, "onTap") }.accessibilityAddTraits(.isButton) } else { content }
+        if on, node.flag("press") {
+            Button { window.send(node, "onTap") } label: { content.contentShape(Rectangle()) }
+                .buttonStyle(PressStyle())
+                .accessibilityLabel(node.text("label") ?? "Button")
+                .accessibilityIdentifier("press-" + (node.text("label") ?? ""))
+        } else if on { content.contentShape(Rectangle()).onTapGesture { window.send(node, "onTap") }.accessibilityAddTraits(.isButton) } else { content }
+    }
+}
+/// Shrinks and lights up under the finger.
+struct PressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.78 : 1)
+            .background { Capsule().fill(Color.gray.opacity(configuration.isPressed ? 0.35 : 0)).scaleEffect(configuration.isPressed ? 1 : 0.4).padding(4) }
+            .animation(.spring(response: 0.26, dampingFraction: 0.55), value: configuration.isPressed)
+    }
+}
+/// Remembers where an icon of the Home Screen is.
+struct Placed: ViewModifier {
+    let app: String, on: Bool
+    @EnvironmentObject var os: OSModel
+    func body(content: Content) -> some View {
+        if on {
+            content.background {
+                GeometryReader { g in
+                    let f = g.frame(in: .global)
+                    Color.clear.onAppear { if os.front == nil { os.iconFrames[app] = f } }.onChange(of: f) { v in if os.front == nil { os.iconFrames[app] = v } }
+                }
+            }
+        } else { content }
     }
 }
 struct Menued: ViewModifier {

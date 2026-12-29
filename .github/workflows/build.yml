@@ -36,7 +36,7 @@ jobs:
   ipa:
     name: IPA
     runs-on: macos-15
-    timeout-minutes: 30
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
       - name: Pack system apps
@@ -76,3 +76,25 @@ jobs:
           else
             gh release create "$GITHUB_REF_NAME" MellorsGridOS.ipa --title "Mellors Grid OS ${GITHUB_REF_NAME#v}" --generate-notes
           fi
+      # In the same session, so that a push needs a Mac only once. The IPA is already saved by now.
+      - name: Test in a simulator
+        if: "!startsWith(github.ref, 'refs/tags/v')"
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          device=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS-18")) | .value[] | select(.name | test("^iPhone 1[5-9]"))][-1].udid')
+          xcrun simctl boot "$device" && xcrun simctl bootstatus "$device" -b > /dev/null
+          xcodebuild test -project MellorsGridOS.xcodeproj -scheme MellorsGridOS -destination "id=$device" \
+            -derivedDataPath build-sim -resultBundlePath Tests.xcresult -parallel-testing-enabled NO \
+            | tee test.log | grep -E '(error|warning):|Test Case|Executed|TEST|BUILD'
+      - name: Screenshots
+        if: "!startsWith(github.ref, 'refs/tags/v')"
+        continue-on-error: true
+        run: |
+          xcrun xcresulttool export attachments --path Tests.xcresult --output-path screenshots
+          cd screenshots
+          jq -r '.[].attachments[] | select(.exportedFileName | endswith(".png")) | "\(.exportedFileName)\t\(.suggestedHumanReadableName)"' manifest.json |
+          while IFS=$'\t' read -r file name; do
+            sips -Z 1000 -s format jpeg -s formatOptions 55 "$file" --out shot.jpg > /dev/null
+            echo "SHOT ${name// /_} $(base64 -i shot.jpg | tr -d '\n')"
+          done

@@ -10,14 +10,14 @@ enum APIRegistry {
     static let order: [(String, String)] = [
         ("system", "System"), ("settings", "Settings"), ("apps", "App Execution"), ("installer", "App Installation"), ("home", "Home Screen"), ("popups", "Popups"),
         ("notifications", "Notifications"), ("web", "WebViews (WebKit)"), ("http", "HTTP/HTTPS"), ("ui", "UI"), ("gfx", "Graphics"), ("mic", "Microphone"), ("camera", "Camera"),
-        ("photos", "Photos"), ("files", "App Files"), ("fs", "All Files"), ("messages", "RCS/SMS/MMS"), ("contacts", "Contacts"), ("mdm", "MDM"),
+        ("photos", "Photos"), ("files", "App Files"), ("fs", "All Files"), ("messages", "RCS/SMS/MMS"), ("contacts", "Contacts"), ("mdm", "MDM"), ("instances", "VM Manager"),
     ]
     static let names = Set(order.map(\.0))
 
     static let table: [String: [String: Entry]] = {
         var b = Builder()
         CoreAPI.register(&b); SystemAPI.register(&b); AppsAPI.register(&b); UIAPI.register(&b)
-        GraphicsAPI.register(&b); DeviceAPI.register(&b); FilesAPI.register(&b); NetAPI.register(&b)
+        GraphicsAPI.register(&b); DeviceAPI.register(&b); FilesAPI.register(&b); NetAPI.register(&b); InstancesAPI.register(&b)
         return b.table
     }()
     static let constants: [String: [String: Value]] = ["math": ["pi": .num(.pi), "e": .num(M_E), "infinity": .num(.infinity)]]

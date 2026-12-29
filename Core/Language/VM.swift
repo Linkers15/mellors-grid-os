@@ -20,15 +20,33 @@ final class VM {
     /// Drawing commands collected while a canvas is being painted.
     var canvas: [JSON]?
 
+    var heldScopes: [Scope] { roots + frames }
+
     static let maxDepth = 600
     static let maxString = 20_000_000
+
+    /// Where running code keeps its variables, for counting memory.
+    private var frames: [Scope] = []
+    private var roots: [Scope] = []
+    private var measureNow = false
+    /// Counts and reports memory. Set by the process.
+    var onMeasure: () -> Void = {}
+    func requestMeasure() { lock.lock(); measureNow = true; lock.unlock() }
+    func measureIfAsked() {
+        lock.lock(); let m = measureNow; measureNow = false; lock.unlock()
+        if m { onMeasure() }
+    }
 
     func stop() { lock.lock(); stopped = true; lock.unlock() }
     var isStopped: Bool { lock.lock(); defer { lock.unlock() }; return stopped }
 
     @inline(__always) func tick() throws {
         steps &+= 1
-        if steps & 511 == 0, isStopped { throw MLXError.killed }
+        if steps & 511 == 0 {
+            lock.lock(); let s = stopped, m = measureNow; lock.unlock()
+            if s { throw MLXError.killed }
+            if m { measureIfAsked() }
+        }
     }
 
     // MARK: Running
@@ -36,6 +54,7 @@ final class VM {
     @discardableResult
     func run(_ program: Program) throws -> MapObj {
         let scope = Scope(nil), old = currentFile
+        roots.append(scope)
         currentFile = program.file
         defer { currentFile = old }
         do { _ = try Block.run(program.body, scope, self) } catch var e as MLXError {
@@ -105,7 +124,8 @@ final class VM {
         }
         let oldFile = currentFile
         currentFile = d.file
-        defer { currentFile = oldFile }
+        frames.append(s)
+        defer { currentFile = oldFile; frames.removeLast() }
         do {
             if d.isView {
                 let outer = collector
@@ -216,6 +236,44 @@ final class VM {
         case .map(let m): return m.keys.map { .str($0) }
         case .null: return []
         default: throw MLXError("Cannot loop over a \(v.typeName)", kind: "TypeError", line: line)
+        }
+    }
+}
+
+// MARK: Memory
+
+extension VM {
+    /// Roughly how many bytes everything these values can reach takes up. Shared values count once.
+    func measure(_ extra: [Value]) -> Int {
+        var seen: Set<ObjectIdentifier> = [], total = 0, todo = extra, scopes = heldScopes
+        func text(_ s: String) { let n = s.utf8.count; if n > 15 { total += n + 32 } }
+        while true {
+            if let v = todo.popLast() {
+                switch v {
+                case .null, .bool, .num, .native, .type, .api: break
+                case .str(let s): text(s)
+                case .list(let l) where seen.insert(ObjectIdentifier(l)).inserted:
+                    total += 64 + l.items.count * 24
+                    todo += l.items
+                case .map(let m) where seen.insert(ObjectIdentifier(m)).inserted:
+                    total += 128 + m.count * 80
+                    for k in m.keys { text(k); todo.append(m[k]!) }
+                case .fn(let f) where seen.insert(ObjectIdentifier(f)).inserted:
+                    total += 64
+                    scopes.append(f.closure)
+                    if let r = f.receiver { todo.append(r) }
+                case .node(let n) where seen.insert(ObjectIdentifier(n)).inserted:
+                    total += 96 + n.props.count * 64
+                    todo += n.props.values
+                    todo += n.children.map { .node($0) }
+                default: break
+                }
+            } else if let s = scopes.popLast() {
+                guard seen.insert(ObjectIdentifier(s)).inserted else { continue }
+                total += 48 + s.slots.count * 24
+                todo += s.slots
+                if let p = s.parent { scopes.append(p) }
+            } else { return total }
         }
     }
 }

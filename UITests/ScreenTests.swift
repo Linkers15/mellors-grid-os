@@ -40,7 +40,11 @@ final class ScreenTests: XCTestCase {
     func testVMManager() {
         shot("VM Manager")
         app.buttons["New instance"].firstMatch.tap()
-        app.buttons["Default Grid OS"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["From a distribution file"].waitForExistence(timeout: 5))
+        shot("New instance choices")
+        // The card behind the popup has the same words, so take the one that can be reached: the last.
+        let same = app.buttons.matching(NSPredicate(format: "label == 'Default Grid OS'"))
+        same.element(boundBy: same.count - 1).tap()
         let field = app.textFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         let tip = app.buttons["Continue"]

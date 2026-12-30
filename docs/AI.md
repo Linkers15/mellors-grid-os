@@ -15,10 +15,13 @@ It uses Google's Gemma 4 in [PocketPal AI](https://apps.apple.com/app/pocketpal-
 |---|---|---|
 | Size | 3.1 GB | 5.0 GB |
 | On an iPhone 17e (8 GB of memory) | Fits | Tight. iOS may close PocketPal |
-| Worked first time, out of 15 new requests | 11 | 11 |
-| The same answers, after Grid OS learned from the failures | 14 | 15 |
+| Free of mistakes as written, out of 16 new requests | 12 | 11 |
+| Free of mistakes after Paste AI code | 16 | 15 |
+| Also ran with every button pressed | 16 | 14 |
 
-Without the automatic repair in Paste AI code, 7 of the 15 worked with either model, so use that button instead of pasting by hand. "Worked" means the app opened and every button and field was tried without an error. It does not prove the app does exactly what you had in mind, so try it yourself too.
+Twelve of the requests were for apps and four for profiles, none of them seen before, with PocketPal's usual settings. Use **Paste AI code** instead of pasting by hand: it is what closes the gap. If it cannot save an answer, it says so and offers **Copy for AI**.
+
+Free of mistakes does not mean the app does everything you had in mind. A model this small forgets things, above all in larger games. Say what is missing in the same chat, and it adds it.
 
 ## 1. Make the model file
 

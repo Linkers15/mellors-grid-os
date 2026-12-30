@@ -1,0 +1,52 @@
+use ui, popups, system, files, http, gfx, notifications
+
+let questions = [
+    {text: "Which planet is closest to the sun?", right: "Mercury", others: ["Venus", "Mars"]},
+    {text: "How many moons does Earth have?", right: "One", others: ["Two", "None"]},
+    {text: "Which planet has the brightest rings?", right: "Saturn", others: ["Earth", "Venus"]}
+]
+var at = 0
+var score = 0
+var answers = []
+var picked = null
+
+fn prepare() {
+    picked = null
+    if at < questions.length { answers = random.shuffle(questions[at].others.concat([questions[at].right])) }
+}
+
+fn answer(text) {
+    if picked != null { return }
+    picked = text
+    if text == questions[at].right {
+        score += 1
+        system.haptic("success")
+    }
+    system.after(1200, fn() {
+        at += 1
+        prepare()
+    })
+}
+
+fn restart() {
+    at = 0
+    score = 0
+    prepare()
+}
+
+prepare()
+
+ui.run(view() {
+    ui.screen("Quiz") {
+        if at >= questions.length {
+            ui.text("${score} of ${questions.length} right", size: 34, weight: "bold")
+            ui.button("Play again", restart)
+        } else {
+            ui.text("Question ${at + 1} of ${questions.length}", color: "muted")
+            ui.text(questions[at].text, size: 26, weight: "bold")
+            for text in answers {
+                ui.button(text, fn() { answer(text) }, width: "fill", kind: picked == null ? "tinted" : "filled", color: picked == null ? "accent" : text == questions[at].right ? "green" : text == picked ? "red" : "gray")
+            }
+        }
+    }
+})

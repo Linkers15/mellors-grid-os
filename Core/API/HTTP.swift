@@ -18,6 +18,7 @@ enum HTTP {
 
     static func blockedReason(_ url: URL, _ s: SettingsStore) -> String? {
         guard let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http", let host = url.host?.lowercased() else { return "Only http and https addresses work" }
+        if s.offline { return "There is no internet connection" }
         if !s.bool("network.enabled") { return "Internet access is turned off in Settings" }
         if scheme == "http", s.bool("network.httpsOnly") { return "Unencrypted http is blocked. Use https, or turn off HTTPS only in Settings > Network" }
         for d in s.str("network.blocklist").split(whereSeparator: { ", \n".contains($0) }).map({ $0.lowercased() }) where host == d || host.hasSuffix("." + d) { return "\(host) is on the blocked list" }

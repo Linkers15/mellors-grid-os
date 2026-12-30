@@ -2,7 +2,12 @@
 
 This guide sets up a private AI model on an iPhone 17e that already knows Mellorix. It writes apps and device management profiles, works without internet once set up, and costs nothing.
 
-It uses Google's Gemma 4 in [PocketPal AI](https://apps.apple.com/app/pocketpal-ai/id6502579498), a free, open-source app. The model file made here has the [Mellorix instructions](../SystemApps/ide/ai-prompt.txt) built in, with thinking mode off. The model's own knowledge is not changed.
+It uses Google's Gemma 4 in [PocketPal AI](https://apps.apple.com/app/pocketpal-ai/id6502579498), a free, open-source app. The model file made here is changed in four ways:
+
+- **It knows Mellorix.** The [instructions](../SystemApps/ide/ai-prompt.txt) are built in. Requests for apps and for profiles get different ones, so they are never mixed up.
+- **It has a library.** 23 tested [example programs](../scripts/ai-examples) are inside. The model sees the two closest to what you ask for. For a profile it sees the keys that fit your words.
+- **It is steadier.** Chat apps pick words with some chance, which is good for stories and bad for code. That is turned down inside the file, so you do not have to change any setting.
+- **It plans first.** A few lines about what you will type, see and tap, which PocketPal shows as thinking.
 
 ## Which model
 
@@ -29,7 +34,7 @@ The file is saved in **Files > Downloads**. PocketPal makes its own copy, so hav
 2. In **Settings > Model Initialization Settings**, set **Context Size** to **8192**. This matters most: the usual 2048 is smaller than the Mellorix instructions, so the model would never see all of them.
 3. In **Models**, tap **+**, then **Add Local Model**, and choose the file.
 4. Tap **Load** on the model.
-5. In a new chat, open **Generation settings** and set **Temperature** to **0.2**. Lower means steadier code. Leave the system prompt empty.
+5. Leave the other settings as they are, and the system prompt empty.
 
 To check it, ask *"What do you write?"* The answer should mention Mellorix.
 
@@ -39,12 +44,12 @@ If PocketPal closes while loading, close your other apps and try again, or use E
 
 1. Say what you want, with the details that matter: *"Make a tip calculator with buttons for 10, 15 and 20 percent, and split the bill between people."*
 2. Copy the whole answer.
-3. In Grid OS, open **Mellorix IDE** and tap **Paste AI code**. It finds the code, repairs common mistakes and makes a project.
+3. In Grid OS, open **Mellorix IDE** and tap **Paste AI code**. It finds the code, puts right what is wrong, and tries the app out of sight: it opens it and presses every button. Then it tells you what it changed and whether anything still goes wrong.
 4. Tap play to try it, or the hammer to build an `.mgapp`.
 
 If something is still wrong:
 
-- **Before it runs:** tap **Fix**. If that is not enough, tap **Copy for AI**, paste it in the same chat, and paste the new answer into a new project.
+- **The try-out found a problem:** tap **Copy for AI**, paste it in the same chat, and paste the new answer into a new project.
 - **While it runs:** go back to the project. It shows what went wrong, with its own **Copy for AI**.
 - **It works, but not as you wanted:** tell the model what is different from what you expected.
 

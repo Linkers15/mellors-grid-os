@@ -1,0 +1,68 @@
+use ui, popups, system, files, http, gfx, notifications
+
+var people = files.exists("people.json") ? json.parse(files.read("people.json")) : ["Ann", "Ben"]
+var costs = files.exists("costs.json") ? json.parse(files.read("costs.json")) : []
+var name = ""
+var what = ""
+var amount = ""
+var payer = people[0]
+
+fn save() {
+    files.write("people.json", json.stringify(people))
+    files.write("costs.json", json.stringify(costs))
+}
+
+fn addPerson() {
+    if name.trim() == "" || people.contains(name.trim()) { return }
+    people.push(name.trim())
+    name = ""
+    save()
+}
+
+fn addCost() {
+    if num(amount, 0) <= 0 {
+        popups.alert("Type an amount first")
+        return
+    }
+    costs.push({what: what.trim(), amount: num(amount, 0), payer: payer})
+    what = ""
+    amount = ""
+    save()
+}
+
+fn balance(person) {
+    let total = costs.map(fn(c) => c.amount).sum()
+    let paid = costs.filter(fn(c) => c.payer == person).map(fn(c) => c.amount).sum()
+    return paid - total / people.length
+}
+
+ui.run(view() {
+    ui.screen("Split costs") {
+        ui.section("Who owes what") {
+            for person in people {
+                let b = balance(person)
+                ui.item(person, key: person, value: b >= 0 ? "gets $${b.fixed(2)}" : "owes $${(0 - b).fixed(2)}")
+            }
+        }
+        ui.row(gap: 8) {
+            ui.input(name, fn(v) { name = v }, placeholder: "Add a person", onSubmit: addPerson)
+            ui.button("Add", addPerson)
+        }
+        ui.section("New cost") {
+            ui.input(what, fn(v) { what = v }, placeholder: "What was it?")
+            ui.input(amount, fn(v) { amount = v }, placeholder: "Amount", keyboard: "number")
+            ui.item("Paid by") { ui.picker(payer, people, fn(v) { payer = v }) }
+        }
+        ui.button("Add cost", addCost, width: "fill")
+        ui.section("Costs") {
+            for i, cost in costs {
+                ui.item(cost.what, fn() {
+                    if popups.confirm("Delete ${cost.what}?") {
+                        costs.removeAt(i)
+                        save()
+                    }
+                }, key: "${i}", subtitle: "Paid by ${cost.payer}", value: "$${cost.amount.fixed(2)}")
+            }
+        }
+    }
+})

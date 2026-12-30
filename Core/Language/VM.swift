@@ -188,6 +188,8 @@ final class VM {
         default: break
         }
         if let v = try Builtins.method(recv, name, args, self) { return v }
+        // `list.last()` for `list.last`.
+        if args.pos.isEmpty, args.named.isEmpty, args.block == nil, ["first", "last", "length", "count", "size"].contains(name), case .list = recv { return try member(recv, name, line) }
         throw MLXError("A \(recv.typeName) has no method '\(name)'", kind: "NameError", line: line)
     }
 
@@ -203,7 +205,7 @@ final class VM {
         case .str(let s): if name == "length" { return .num(Double(s.count)) }
         case .list(let l):
             switch name {
-            case "length": return .num(Double(l.items.count))
+            case "length", "count", "size": return .num(Double(l.items.count))
             case "first": return l.items.first ?? .null
             case "last": return l.items.last ?? .null
             default: break

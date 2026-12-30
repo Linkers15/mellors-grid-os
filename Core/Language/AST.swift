@@ -358,23 +358,31 @@ final class TypeStmt: Stmt {
 final class AssignStmt: Stmt {
     let target: Expr, op: BinOp?, e: Expr
     init(_ t: Expr, _ op: BinOp?, _ e: Expr, _ line: Int) { target = t; self.op = op; self.e = e; super.init(line) }
+    /// A number that grows by something typed is still a number: 0 + "12" would be "012" otherwise.
+    private func change(_ op: BinOp, _ old: Value, _ v: Value, _ line: Int) throws -> Value {
+        if op == .add, case .num(let x) = old, case .str(let s) = v {
+            if s.isEmpty { return old }
+            if let n = Double(s.trimmingCharacters(in: .whitespaces)) { return .num(x + n) }
+        }
+        return try BinaryExpr.apply(op, old, v, line)
+    }
     override func exec(_ s: Scope, _ vm: VM) throws -> Flow {
         if let t = target as? VarExpr {
             var v = try e.eval(s, vm)
-            if let op { v = try BinaryExpr.apply(op, try t.eval(s, vm), v, line) }
+            if let op { v = try change(op, try t.eval(s, vm), v, line) }
             let sc = t.scope(s)
             guard t.slot < sc.slots.count else { throw MLXError("'\(t.name)' is used before it is set", kind: "NameError", line: line) }
             sc.slots[t.slot] = v
         } else if let t = target as? MemberExpr {
             let o = try t.obj.eval(s, vm)
             var v = try e.eval(s, vm)
-            if let op { v = try BinaryExpr.apply(op, try vm.member(o, t.name, line), v, line) }
+            if let op { v = try change(op, try vm.member(o, t.name, line), v, line) }
             guard case .map(let m) = o else { throw MLXError("Cannot set '\(t.name)' on a \(o.typeName)", kind: "TypeError", line: line) }
             m[t.name] = v
         } else if let t = target as? IndexExpr {
             let o = try t.obj.eval(s, vm), i = try t.index.eval(s, vm)
             var v = try e.eval(s, vm)
-            if let op { v = try BinaryExpr.apply(op, try vm.index(o, i, line), v, line) }
+            if let op { v = try change(op, try vm.index(o, i, line), v, line) }
             switch (o, i) {
             case (.map(let m), _): m[i.display()] = v
             case (.list(let l), .num(let n)):

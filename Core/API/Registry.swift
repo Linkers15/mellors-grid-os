@@ -113,6 +113,16 @@ enum CoreAPI {
             let c = cal.dateComponents([.year, .month, .day, .weekday, .hour, .minute, .second], from: date(ms))
             return .map(MapObj([("year", c.year), ("month", c.month), ("day", c.day), ("weekday", c.weekday), ("hour", c.hour), ("minute", c.minute), ("second", c.second)].map { ($0.0, .num(Double($0.1 ?? 0))) } + [("ms", .num(ms.truncatingRemainder(dividingBy: 1000)))]))
         }
+        b.add("time", "parse(text, pattern)", nil, "Reads a time written in a pattern, as in `time.parse(\"18:30\", \"HH:mm\")`. A time without a date is today. Returns null if the text does not fit.") { vm, a in
+            let text = try a.str(0).trimmingCharacters(in: .whitespaces), pattern = try a.optStr(1) ?? "yyyy-MM-dd", f = formatter(vm, pattern)
+            guard let d = f.date(from: text) else { return .null }
+            guard pattern.range(of: "[yMd]", options: .regularExpression) == nil else { return .num(d.timeIntervalSince1970 * 1000) }
+            // Without a date the formatter answers with a day in the year 2000.
+            var c = Calendar(identifier: .gregorian)
+            c.timeZone = f.timeZone
+            let t = c.dateComponents([.hour, .minute, .second], from: d)
+            return .num((c.date(bySettingHour: t.hour ?? 0, minute: t.minute ?? 0, second: t.second ?? 0, of: Date()) ?? d).timeIntervalSince1970 * 1000)
+        }
         b.add("time", "make(year, month, day, hour?, minute?, second?)", nil, "Milliseconds for a calendar date.") { vm, a in
             func p(_ i: Int) throws -> Int { max(-100_000, min(100_000, try a.optNum(i)?.safeInt ?? 0)) }
             guard let d = calendar(vm).date(from: DateComponents(year: try p(0), month: try p(1), day: try p(2), hour: try p(3), minute: try p(4), second: try p(5))) else { throw MLXError("Not a valid date", kind: "ValueError") }

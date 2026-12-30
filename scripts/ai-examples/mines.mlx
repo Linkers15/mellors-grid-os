@@ -1,0 +1,71 @@
+use ui, popups, system, files, http, gfx, notifications
+
+let size = 8
+let mineCount = 10
+var cells = []
+var state = "playing"
+var flagging = false
+
+fn restart() {
+    cells = (0..size * size).map(fn(i) => {mine: false, open: false, flag: false, near: 0})
+    let places = random.shuffle((0..size * size).map(fn(i) => i))
+    for i in places.slice(0, mineCount) { cells[i].mine = true }
+    for i, cell in cells { cell.near = around(i).filter(fn(n) => cells[n].mine).length }
+    state = "playing"
+}
+
+fn around(i) {
+    let list = []
+    let row = math.floor(i / size)
+    let column = i % size
+    for r in row - 1..row + 2 {
+        for c in column - 1..column + 2 {
+            if r >= 0 && r < size && c >= 0 && c < size && r * size + c != i { list.push(r * size + c) }
+        }
+    }
+    return list
+}
+
+fn open(i) {
+    let cell = cells[i]
+    if state != "playing" || cell.open { return }
+    if flagging {
+        cell.flag = !cell.flag
+        return
+    }
+    if cell.flag { return }
+    cell.open = true
+    if cell.mine {
+        state = "lost"
+        system.haptic("error")
+        return
+    }
+    if cell.near == 0 {
+        for n in around(i) { if !cells[n].open { open(n) } }
+    }
+    if cells.every(fn(c) => c.open || c.mine) { state = "won" }
+}
+
+fn face(cell) {
+    if cell.flag && !cell.open { return "🚩" }
+    if cell.mine && state != "playing" { return "💣" }
+    if cell.open && cell.near > 0 { return "${cell.near}" }
+    return ""
+}
+
+restart()
+
+ui.run(view() {
+    ui.screen("Mines") {
+        ui.text(state == "won" ? "You won!" : state == "lost" ? "Boom!" : "${mineCount - cells.filter(fn(c) => c.flag).length} mines left", size: 24, weight: "bold")
+        ui.grid(size, gap: 3) {
+            for i, cell in cells {
+                ui.stack(key: "${i}", width: "fill", height: 38, radius: 6, bg: cell.open ? "card" : "blue", onTap: fn() { open(i) }) {
+                    ui.text(face(cell), weight: "bold")
+                }
+            }
+        }
+        ui.toggle(flagging, fn(v) { flagging = v }, label: "Place flags")
+        ui.button("New game", restart, kind: "tinted")
+    }
+})

@@ -1,0 +1,95 @@
+use ui, popups, system, files, http, gfx, notifications
+
+var board = []
+var score = 0
+var best = files.exists("best.txt") ? num(files.read("best.txt"), 0) : 0
+var over = false
+
+fn restart() {
+    board = (0..4).map(fn(r) => [0, 0, 0, 0])
+    score = 0
+    over = false
+    addTile()
+    addTile()
+}
+
+fn addTile() {
+    let empty = []
+    for r in 0..4 { for c in 0..4 { if board[r][c] == 0 { empty.push([r, c]) } } }
+    if empty.length == 0 { return }
+    let place = random.pick(empty)
+    board[place[0]][place[1]] = random.int(1, 10) == 1 ? 4 : 2
+}
+
+fn pushLeft(row) {
+    let numbers = row.filter(fn(n) => n != 0)
+    let out = []
+    var i = 0
+    while i < numbers.length {
+        if i + 1 < numbers.length && numbers[i] == numbers[i + 1] {
+            out.push(numbers[i] * 2)
+            score += numbers[i] * 2
+            i += 2
+        } else {
+            out.push(numbers[i])
+            i += 1
+        }
+    }
+    while out.length < 4 { out.push(0) }
+    return out
+}
+
+fn turned(b) => (0..4).map(fn(r) => (0..4).map(fn(c) => b[c][r]))
+
+fn slide(direction) {
+    if over { return }
+    let old = json.stringify(board)
+    if direction == "left" { board = board.map(pushLeft) }
+    if direction == "right" { board = board.map(fn(row) => pushLeft(row.reverse()).reverse()) }
+    if direction == "up" { board = turned(turned(board).map(pushLeft)) }
+    if direction == "down" { board = turned(turned(board).map(fn(row) => pushLeft(row.reverse()).reverse())) }
+    if json.stringify(board) == old { return }
+    addTile()
+    if score > best {
+        best = score
+        files.write("best.txt", str(best))
+    }
+    over = !canMove()
+}
+
+fn canMove() {
+    for r in 0..4 {
+        for c in 0..4 {
+            if board[r][c] == 0 { return true }
+            if c < 3 && board[r][c] == board[r][c + 1] { return true }
+            if r < 3 && board[r][c] == board[r + 1][c] { return true }
+        }
+    }
+    return false
+}
+
+restart()
+
+ui.run(view() {
+    ui.screen("2048") {
+        ui.text("Score ${score}, best ${best}", size: 20, weight: "bold")
+        ui.grid(4, gap: 6) {
+            for r in 0..4 {
+                for c in 0..4 {
+                    let n = board[r][c]
+                    ui.stack(key: "${r}-${c}", width: "fill", height: 70, radius: 10, bg: n == 0 ? "card" : n < 16 ? "orange" : n < 256 ? "red" : "purple") {
+                        ui.text(n == 0 ? "" : "${n}", size: 26, weight: "bold", color: "white")
+                    }
+                }
+            }
+        }
+        if over { ui.text("No moves left", size: 24, weight: "bold", color: "red") }
+        ui.row(gap: 8) {
+            ui.button("", fn() { slide("left") }, symbol: "arrow.left", width: "fill")
+            ui.button("", fn() { slide("up") }, symbol: "arrow.up", width: "fill")
+            ui.button("", fn() { slide("down") }, symbol: "arrow.down", width: "fill")
+            ui.button("", fn() { slide("right") }, symbol: "arrow.right", width: "fill")
+        }
+        ui.button("New game", restart, kind: "tinted")
+    }
+})

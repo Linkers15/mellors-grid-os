@@ -596,7 +596,10 @@ final class Parser {
         for (d, f) in frames.reversed().enumerated() {
             if let x = f.names[n] { return VarExpr(n, d, x.slot, l) }
         }
-        if uses.contains(n) {
+        // The use line is good manners, but the meaning is clear without it. What a program can reach is always
+        // worked out from the calls it makes, so nothing is hidden by leaving it out.
+        if uses.contains(n) || (APIRegistry.names.contains(n) && isOp(".")) {
+            uses.insert(n)
             if !isOp("."), !isOp("?.") { usage.wildcard.insert(n) }
             return ConstExpr(.api(n), l)
         }

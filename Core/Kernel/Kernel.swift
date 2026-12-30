@@ -12,7 +12,7 @@ struct SystemImage {
 struct InstanceLimits { var memory = 256, disk = 2048 } // MB
 
 final class GridKernel {
-    static let version = "1.2.0"
+    static let version = "1.2.1"
 
     let fs: GridFS
     let settings: SettingsStore

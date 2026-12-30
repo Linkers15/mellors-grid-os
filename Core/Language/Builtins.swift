@@ -185,7 +185,7 @@ enum Builtins {
             var out: [Value] = []
             for x in items where !out.contains(where: { $0.equals(x) }) { out.append(x) }
             return list(out)
-        case "sum": return .num(items.reduce(0) { if case .num(let x) = $1 { return $0 + x }; return $0 })
+        case "sum": return .num(items.reduce(0) { if case .num(let x) = $1 { return $0 + x }; if case .str(let t) = $1, let x = Double(t.trimmingCharacters(in: .whitespaces)) { return $0 + x }; return $0 })
         case "min": return try items.min(by: compare) ?? .null
         case "max": return try items.max(by: compare) ?? .null
         default: return nil

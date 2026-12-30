@@ -1,0 +1,28 @@
+use ui, popups, system, files, http, gfx, notifications
+
+var amount = "1"
+var from = "Kilometers"
+var to = "Miles"
+let sizes = {Meters: 1, Kilometers: 1000, Miles: 1609.344, Feet: 0.3048, Inches: 0.0254}
+
+fn swapUnits() {
+    let old = from
+    from = to
+    to = old
+}
+
+ui.run(view() {
+    ui.screen("Length") {
+        let result = num(amount, 0) * sizes[from] / sizes[to]
+        ui.section("Convert") {
+            ui.input(amount, fn(v) { amount = v }, placeholder: "Amount", keyboard: "number", size: 28)
+            ui.picker(from, sizes.keys(), fn(v) { from = v })
+            ui.picker(to, sizes.keys(), fn(v) { to = v })
+        }
+        ui.button("Swap", swapUnits, symbol: "arrow.up.arrow.down", kind: "tinted")
+        ui.card {
+            ui.text("${result.round(4)}", size: 44, weight: "bold")
+            ui.text(to, color: "muted")
+        }
+    }
+})

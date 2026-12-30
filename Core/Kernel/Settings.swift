@@ -133,6 +133,8 @@ final class SettingsStore {
     /// Values fixed by device management. These win over the user's choices.
     var forced: [String: JSON] = [:]
     var onChange: ((String) -> Void)?
+    /// Behaves as if there were no signal. Used when a program is tried out.
+    var offline = false
 
     init(fs: GridFS) {
         self.fs = fs

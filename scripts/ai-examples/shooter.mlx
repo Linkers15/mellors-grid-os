@@ -1,0 +1,63 @@
+use ui, popups, system, files, http, gfx, notifications
+
+let width = 320
+let height = 420
+var x = 160
+var shots = []
+var rocks = []
+var score = 0
+var lives = 3
+var wait = 0
+
+fn restart() {
+    shots = []
+    rocks = []
+    score = 0
+    lives = 3
+}
+
+fn touch(e) {
+    x = math.max(20, math.min(width - 20, e.x))
+    if e.type == "down" { shots.push({x: x, y: height - 50}) }
+}
+
+gfx.loop(60, fn(dt) {
+    if lives <= 0 { return }
+    wait -= dt
+    if wait <= 0 {
+        rocks.push({x: random.int(20, width - 20), y: 0, speed: 70 + score * 3})
+        wait = 1
+    }
+    for shot in shots { shot.y -= 400 * dt }
+    for rock in rocks { rock.y += rock.speed * dt }
+    for rock in rocks {
+        for shot in shots {
+            if math.abs(rock.x - shot.x) < 20 && math.abs(rock.y - shot.y) < 20 {
+                rock.gone = true
+                shot.gone = true
+                score += 1
+            }
+        }
+        if rock.y > height - 30 && !rock.gone {
+            rock.gone = true
+            lives -= 1
+            system.haptic("error")
+        }
+    }
+    rocks = rocks.filter(fn(r) => !r.gone)
+    shots = shots.filter(fn(s) => !s.gone && s.y > 0)
+})
+
+ui.run(view() {
+    ui.screen("Rocks") {
+        ui.text("Score ${score}, lives ${lives}", size: 22, weight: "bold")
+        gfx.canvas(width, height, onTouch: touch, draw: fn(c) {
+            gfx.clear("#0A0A20")
+            for shot in shots { gfx.rect(shot.x - 2, shot.y - 8, 4, 16, "yellow") }
+            for rock in rocks { gfx.circle(rock.x, rock.y, 16, "gray") }
+            gfx.rect(x - 18, height - 34, 36, 18, "accent", radius: 6)
+            if lives <= 0 { gfx.text("Game over", width / 2, height / 2, "white", size: 32, align: "center") }
+        })
+        if lives <= 0 { ui.button("Play again", restart) } else { ui.text("Tap to shoot, drag to move", color: "muted") }
+    }
+})

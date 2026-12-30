@@ -1,0 +1,51 @@
+use ui, popups, system, files, http, gfx, notifications
+
+let pictures = ["🍎", "🚗", "🐶", "🌙", "⚽", "🎵", "🌵", "🐟"]
+var cards = []
+var open = []
+var moves = 0
+
+fn restart() {
+    cards = random.shuffle(pictures.concat(pictures).map(fn(p) => {picture: p, up: false, done: false}))
+    open = []
+    moves = 0
+}
+
+fn flip(i) {
+    if open.length == 2 || cards[i].up || cards[i].done { return }
+    cards[i].up = true
+    open.push(i)
+    if open.length < 2 { return }
+    moves += 1
+    let first = cards[open[0]]
+    let second = cards[open[1]]
+    if first.picture == second.picture {
+        first.done = true
+        second.done = true
+        open = []
+        system.haptic("success")
+    } else {
+        system.after(800, fn() {
+            first.up = false
+            second.up = false
+            open = []
+        })
+    }
+}
+
+restart()
+
+ui.run(view() {
+    ui.screen("Pairs") {
+        let won = cards.every(fn(c) => c.done)
+        ui.text(won ? "Done in ${moves} moves!" : "${moves} moves", size: 22, weight: "bold")
+        ui.grid(4, gap: 8) {
+            for i, card in cards {
+                ui.stack(key: "${i}", width: "fill", height: 72, radius: 12, bg: card.done ? "green" : card.up ? "card" : "blue", onTap: fn() { flip(i) }) {
+                    ui.text(card.up || card.done ? card.picture : "?", size: 32)
+                }
+            }
+        }
+        ui.button("New game", restart, kind: "tinted")
+    }
+})

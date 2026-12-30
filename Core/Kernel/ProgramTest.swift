@@ -3,11 +3,14 @@ import Foundation
 /// Tries a program out: compiles it, opens it, then presses, types and drags everything it shows.
 /// Finds mistakes that only appear when code runs.
 enum ProgramTest {
-    static func run(_ source: String, name: String, patience: Double = Double(ProcessInfo.processInfo.environment["MLX_PATIENCE"] ?? "") ?? 5) throws -> [String] {
+    /// `limit` is how long to keep pressing, in seconds.
+    static func run(_ source: String, name: String, limit: Double = .infinity, patience: Double = Double(ProcessInfo.processInfo.environment["MLX_PATIENCE"] ?? "") ?? 5) throws -> [String] {
         do { _ = try Parser.parse(source, file: name) } catch let e as MLXError { return ["compile: \(e)"] }
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("mlx-" + UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: dir) }
-        let k = try GridKernel(at: dir), h = HeadlessHost(k)
+        let k = try GridKernel(at: dir), h = HeadlessHost(k), end = Date().addingTimeInterval(min(limit, 86400))
+        // A trial must not send anything anywhere.
+        k.settings.offline = true
         defer { k.shutDown(); Thread.sleep(forTimeInterval: 0.05) }
         h.onPopup = { r in
             switch r.kind {
@@ -21,15 +24,18 @@ enum ProgramTest {
         h.deviceReplies["contacts.list"] = { _ in [["id": "1", "name": "Ann", "phones": ["555"], "emails": []]] }
         h.deviceReplies["messages.compose"] = { _ in "sent" }
 
+        let ended = DispatchSemaphore(value: 0)
         var problems: [String] = [], failure: MLXError?
         func note(_ s: String) { if !problems.contains(s) { problems.append(s) } }
-        guard let p = try k.runScript(name: name, source: source, folder: "/Home/Scripts", onOutput: { _ in }, onExit: { failure = $0 }) else { return ["refused"] }
+        guard let p = try k.runScript(name: name, source: source, folder: "/Home/Scripts", onOutput: { _ in }, onExit: { failure = $0; ended.signal() }) else { return ["refused"] }
         func collect() {
             // Having no network here is not the program's mistake.
             for o in p.output where o.hasPrefix("⚠️") && !o.contains("HTTPError") { note("runtime: " + o.dropFirst(3)) }
         }
         guard p.settle(patience) || p.isFinished else { p.kill(); return ["runtime: the program hangs"] }
         if h.frame(p) == nil {
+            // Why it stopped is known a moment after it stopped.
+            if p.isFinished { _ = ended.wait(timeout: .now() + 2) }
             p.kill()
             if let failure { return failure.kind == "HTTPError" ? [] : ["runtime: \(failure)"] }
             return source.contains("ui.") ? ["runtime: nothing is shown. ui.run is missing"] : []
@@ -37,7 +43,7 @@ enum ProgramTest {
         func texts(_ n: ViewNode) -> Int { (n.text("value") ?? n.text("label") ?? n.text("title") ?? "").count + n.children.reduce(0) { $0 + texts($1) } }
         if let f = h.frame(p), texts(f.tree) == 0, f.tree.find({ $0.kind == "canvas" || $0.kind == "web" || $0.kind == "image" }) == nil { note("runtime: the screen is empty") }
         rounds: for round in 0..<4 {
-            guard let tree = h.frame(p)?.tree else { break }
+            guard Date() < end, let tree = h.frame(p)?.tree else { break }
             var events: [(Int, [JSON])] = []
             func walk(_ n: ViewNode) {
                 if n.kind == "failure" { note("screen: " + (n.text("text") ?? "")) }
@@ -60,6 +66,7 @@ enum ProgramTest {
             walk(tree)
             // The screen changes after every press, so look again each time and press the next thing that is there.
             for step in 0..<min(80, events.count) {
+                guard Date() < end else { break rounds }
                 events = []
                 guard let now = h.frame(p)?.tree else { break }
                 walk(now)

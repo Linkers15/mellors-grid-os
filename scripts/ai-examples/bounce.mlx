@@ -1,0 +1,52 @@
+use ui, popups, system, files, http, gfx, notifications
+
+let width = 320
+let height = 420
+var paddle = 160
+var ball = {x: 160, y: 300, dx: 140, dy: -200}
+var bricks = []
+var score = 0
+var state = "ready"
+
+fn restart() {
+    ball = {x: 160, y: 300, dx: 140, dy: -200}
+    bricks = []
+    for row in 0..5 { for column in 0..8 { bricks.push({x: column * 40, y: 40 + row * 20}) } }
+    score = 0
+    state = "playing"
+}
+
+fn move(dt) {
+    ball.x += ball.dx * dt
+    ball.y += ball.dy * dt
+    if ball.x < 8 { ball.dx = math.abs(ball.dx) }
+    if ball.x > width - 8 { ball.dx = 0 - math.abs(ball.dx) }
+    if ball.y < 8 { ball.dy = math.abs(ball.dy) }
+    if ball.y > height - 38 && ball.dy > 0 && math.abs(ball.x - paddle) < 44 {
+        ball.dy = 0 - math.abs(ball.dy) * 1.02
+        ball.dx = (ball.x - paddle) * 6
+    }
+    if ball.y > height { state = "lost" }
+    let hit = bricks.find(fn(b) => ball.x > b.x - 6 && ball.x < b.x + 46 && ball.y > b.y - 6 && ball.y < b.y + 24)
+    if hit != null {
+        bricks.remove(hit)
+        ball.dy = 0 - ball.dy
+        score += 1
+        if bricks.length == 0 { state = "won" }
+    }
+}
+
+gfx.loop(60, fn(dt) { if state == "playing" { move(dt) } })
+
+ui.run(view() {
+    ui.screen("Bricks") {
+        ui.text("Score ${score}", size: 22, weight: "bold")
+        gfx.canvas(width, height, onTouch: fn(e) { paddle = e.x }, draw: fn(c) {
+            gfx.clear("#101030")
+            for b in bricks { gfx.rect(b.x + 1, b.y + 1, 38, 18, "orange", radius: 4) }
+            gfx.circle(ball.x, ball.y, 8, "white")
+            gfx.rect(paddle - 36, height - 30, 72, 12, "accent", radius: 6)
+        })
+        if state != "playing" { ui.button(state == "ready" ? "Play" : state == "won" ? "You won! Play again" : "Missed! Play again", restart) }
+    }
+})

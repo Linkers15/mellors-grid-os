@@ -1,0 +1,48 @@
+use ui, popups, system, files, http, gfx, notifications
+
+let sentences = ["The quick brown fox jumps over the lazy dog", "Practice a little every day and you get faster", "A good story starts in the middle of things"]
+var sentence = sentences[0]
+var typed = ""
+var began = 0
+var result = null
+var best = files.exists("best.txt") ? num(files.read("best.txt"), 0) : 0
+
+fn restart() {
+    sentence = random.pick(sentences)
+    typed = ""
+    began = 0
+    result = null
+}
+
+fn typing(text) {
+    if result != null { return }
+    if began == 0 { began = time.now() }
+    typed = text
+    if text.length >= sentence.length { finish() }
+}
+
+fn finish() {
+    let minutes = (time.now() - began) / 60000
+    var right = 0
+    for i in 0..sentence.length { if typed[i] == sentence[i] { right += 1 } }
+    let speed = math.round(sentence.split(" ").length / math.max(0.01, minutes))
+    result = {speed: speed, right: math.round(right / sentence.length * 100)}
+    if speed > best {
+        best = speed
+        files.write("best.txt", str(best))
+    }
+}
+
+ui.run(view() {
+    ui.screen("Typing test") {
+        ui.card { ui.text(sentence, size: 22) }
+        ui.input(typed, typing, placeholder: "Type the sentence here")
+        ui.progress(math.min(1, typed.length / sentence.length))
+        if result != null {
+            ui.text("${result.speed} words a minute", size: 32, weight: "bold")
+            ui.text("${result.right}% right")
+            ui.button("Again", restart)
+        }
+        ui.text("Best: ${best} words a minute", color: "muted")
+    }
+})

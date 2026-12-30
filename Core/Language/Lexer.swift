@@ -40,6 +40,14 @@ enum Lexer {
             if ch.isNewline { line += 1; nl = true; i += 1; continue }
             if ch.isWhitespace { i += 1; continue }
             if ch == "/", at(i + 1) == "/" { while i < c.count, !c[i].isNewline { i += 1 }; continue }
+            // Many languages write comments with #. A color without quotes looks the same, so that is pointed out.
+            if ch == "#" {
+                var n = i + 1
+                while at(n).isHexDigit { n += 1 }
+                if !nl, [3, 6, 8].contains(n - i - 1), !at(n).isLetter { throw err("Write colors in quotes, like \"\(String(c[i..<n]))\"") }
+                while i < c.count, !c[i].isNewline { i += 1 }
+                continue
+            }
             if ch == "/", at(i + 1) == "*" {
                 i += 2
                 while i < c.count, !(c[i] == "*" && at(i + 1) == "/") { if c[i].isNewline { line += 1; nl = true }; i += 1 }

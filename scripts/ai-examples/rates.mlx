@@ -1,0 +1,45 @@
+use ui, popups, system, files, http, gfx, notifications
+
+var amount = "100"
+var from = "USD"
+var to = "EUR"
+var rates = null
+var problem = null
+let names = ["USD", "EUR", "GBP", "JPY", "CAD", "AUD", "CHF", "INR", "MXN"]
+
+fn load() {
+    problem = null
+    http.fetch("https://open.er-api.com/v6/latest/USD", {}, fn(reply, failure) {
+        if failure != null {
+            problem = failure
+        } else if !reply.ok {
+            problem = "The site answered ${reply.status}"
+        } else {
+            rates = json.parse(reply.body).rates
+        }
+    })
+}
+
+load()
+
+ui.run(view() {
+    ui.screen("Currency") {
+        ui.input(amount, fn(v) { amount = v }, placeholder: "Amount", keyboard: "number", size: 28)
+        ui.row(gap: 12) {
+            ui.picker(from, names, fn(v) { from = v })
+            ui.icon("arrow.right")
+            ui.picker(to, names, fn(v) { to = v })
+        }
+        if problem != null {
+            ui.text(problem, color: "red")
+            ui.button("Try again", load)
+        } else if rates == null {
+            ui.spinner()
+        } else {
+            let result = num(amount, 0) / rates[from] * rates[to]
+            ui.card { ui.text("${result.fixed(2)} ${to}", size: 40, weight: "bold") }
+            ui.text("1 ${from} is ${(rates[to] / rates[from]).fixed(4)} ${to}", color: "muted")
+            ui.button("Refresh", load, kind: "tinted")
+        }
+    }
+})

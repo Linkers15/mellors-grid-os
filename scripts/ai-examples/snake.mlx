@@ -1,0 +1,82 @@
+use ui, popups, system, files, http, gfx, notifications
+
+let cells = 16
+let side = 20
+var snake = []
+var direction = {x: 1, y: 0}
+var next = {x: 1, y: 0}
+var food = {x: 10, y: 8}
+var score = 0
+var best = files.exists("best.txt") ? num(files.read("best.txt"), 0) : 0
+var over = false
+var wait = 0
+
+fn restart() {
+    snake = [{x: 5, y: 8}, {x: 4, y: 8}, {x: 3, y: 8}]
+    direction = {x: 1, y: 0}
+    next = direction
+    score = 0
+    over = false
+    placeFood()
+}
+
+fn placeFood() {
+    food = {x: random.int(0, cells - 1), y: random.int(0, cells - 1)}
+    while snake.some(fn(s) => s.x == food.x && s.y == food.y) { food = {x: random.int(0, cells - 1), y: random.int(0, cells - 1)} }
+}
+
+fn turn(x, y) {
+    if x + direction.x == 0 && y + direction.y == 0 { return }
+    next = {x: x, y: y}
+}
+
+fn step() {
+    direction = next
+    let head = {x: snake[0].x + direction.x, y: snake[0].y + direction.y}
+    let hit = head.x < 0 || head.y < 0 || head.x >= cells || head.y >= cells || snake.some(fn(s) => s.x == head.x && s.y == head.y)
+    if hit {
+        over = true
+        best = math.max(best, score)
+        files.write("best.txt", str(best))
+        system.haptic("error")
+        return
+    }
+    snake.insert(0, head)
+    if head.x == food.x && head.y == food.y {
+        score += 1
+        placeFood()
+    } else {
+        snake.pop()
+    }
+}
+
+restart()
+
+gfx.loop(60, fn(dt) {
+    if over { return }
+    wait += dt
+    if wait > 0.16 {
+        wait = 0
+        step()
+    }
+})
+
+ui.run(view() {
+    ui.screen("Snake") {
+        ui.column(align: "center", width: "fill", gap: 12) {
+            ui.text(over ? "Game over" : "Score ${score}, best ${best}", size: 22, weight: "bold")
+            gfx.canvas(cells * side, cells * side, draw: fn(c) {
+                gfx.clear("#102010")
+                gfx.circle(food.x * side + 10, food.y * side + 10, 8, "red")
+                for part in snake { gfx.rect(part.x * side + 1, part.y * side + 1, side - 2, side - 2, "green", radius: 5) }
+            })
+            if over { ui.button("Play again", restart) }
+            ui.button("", fn() { turn(0, -1) }, symbol: "arrow.up")
+            ui.row(gap: 40) {
+                ui.button("", fn() { turn(-1, 0) }, symbol: "arrow.left")
+                ui.button("", fn() { turn(1, 0) }, symbol: "arrow.right")
+            }
+            ui.button("", fn() { turn(0, 1) }, symbol: "arrow.down")
+        }
+    }
+})

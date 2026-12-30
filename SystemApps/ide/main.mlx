@@ -128,8 +128,10 @@ fn copyImports(from, dir, text) {
 
 // Help from an AI model running somewhere else: it gets the prompt, and its answer is pasted back here.
 fn copyPrompt() {
-    system.copy(files.asset("ai-prompt.txt"))
-    popups.alert("Prompt copied", "Paste it into your AI model as the system prompt, then ask for a program. Copy the answer and tap Paste AI code.")
+    let what = popups.choose("What will the model write?", ["Apps", "Device management profiles"])
+    if what == null { return }
+    system.copy(files.asset("ai-prompt.txt").split("===== PROFILES =====")[what].trim())
+    popups.alert("Instructions copied", "Paste them into your AI model as the system prompt, then ask for ${what == 0 ? "an app" : "a profile"}. Copy the answer and tap Paste AI code.\n\nThe Mellorix model file already has them.")
 }
 fn pasteCode() {
     let text = system.paste()
@@ -137,15 +139,32 @@ fn pasteCode() {
     let code = apps.extract(text)
     if code.startsWith("{") { saveProfile(code); return }
     let repaired = apps.repair(code)
-    let title = code.matches("ui\\.screen\\(\"([^\"$]+)\"").first
+    let title = repaired.source.matches("ui\\.screen\\(\"([^\"$]+)\"").first
     let name = popups.prompt("App name", value: title == null ? "" : title[1], placeholder: "My App")?.trim()
     if !name { return }
     attempt(fn() {
         let dir = newProject(name, repaired.source)
-        if repaired.changes.length > 0 { popups.alert("Fixed ${repaired.changes.length} thing${repaired.changes.length == 1 ? "" : "s"}", repaired.changes.map(fn(c) => "• " + c).join("\n")) }
         project(dir)
         edit("${dir}/main.mlx", dir)
+        report(repaired)
     })
+}
+// Tries the program out of sight and says what was put right and what still goes wrong.
+fn report(repaired) {
+    let done = repaired.changes.length == 0 ? "" : "Put right:\n" + repaired.changes.map(fn(c) => "• " + c).join("\n")
+    if repaired.error != null {
+        if popups.confirm("This program is not complete", "${repaired.error.message}\n\n${done}".trim(), ok: "Copy for AI") { askForFix(repaired.source, repaired.error) }
+        return
+    }
+    popups.toast("Trying it out…")
+    ui.redraw()
+    let wrong = apps.tryOut(repaired.source).filter(fn(w) => !w.contains("needs a real device"))
+    if wrong.length == 0 {
+        popups.alert("It works", "Grid OS opened it and pressed every button without an error. Now see if it does what you had in mind.\n\n${done}".trim())
+    } else if popups.confirm("It opens, but something goes wrong", "${wrong.map(fn(w) => "• " + w.replace("runtime: ", "").replace("screen: ", "")).join("\n")}\n\n${done}".trim(), ok: "Copy for AI") {
+        system.copy("Grid OS tried this Mellorix program, and this went wrong:\n${wrong.join("\n")}\nFix it and answer with the whole program.\n\n```mellorix\n${repaired.source}\n```")
+        popups.toast("Copied. Paste it to your AI model")
+    }
 }
 // A device management profile is saved where Settings looks for profiles.
 fn saveProfile(code) {
@@ -160,7 +179,7 @@ fn saveProfile(code) {
     attempt(fn() {
         let path = fs.freeName("/Home/Documents", organization.lower().matches("[a-z0-9]+").flat().join("-") + "-profile.json")
         fs.write(path, check.profile)
-        popups.alert("Profile saved", "It would do this:\n${check.rules.map(fn(r) => "• " + r).join("\n") || "Nothing yet"}\n\n${check.changes.length > 0 ? "Fixed: ${check.changes.join(", ")}\n\n" : ""}Read the list above carefully: a model can add rules you did not ask for. To use it, open Settings > Device management > Add a profile and choose ${path.split("/").last}.")
+        popups.alert("Profile saved", "It would do this:\n${check.rules.map(fn(r) => "• " + r).join("\n") || "Nothing yet"}\n\n${check.changes.length > 0 ? "Put right:\n${check.changes.map(fn(c) => "• " + c).join("\n")}\n\n" : ""}Read the list above carefully: a model can add rules you did not ask for. To use it, open Settings > Device management > Add a profile and choose ${path.split("/").last}.")
     })
 }
 

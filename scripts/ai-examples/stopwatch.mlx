@@ -1,0 +1,44 @@
+use ui, popups, system, files, http, gfx, notifications
+
+var began = 0
+var before = 0
+var running = false
+var laps = []
+
+fn elapsed() => before + (running ? time.now() - began : 0)
+
+fn startOrStop() {
+    if running {
+        before = elapsed()
+        running = false
+    } else {
+        began = time.now()
+        running = true
+    }
+}
+
+fn lapOrReset() {
+    if running {
+        laps.push(elapsed())
+    } else {
+        before = 0
+        laps = []
+    }
+}
+
+fn clock(ms) => "${math.floor(ms / 60000)}:${(ms % 60000 / 1000).fixed(2)}"
+
+system.every(50, fn() { })
+
+ui.run(view() {
+    ui.screen("Stopwatch") {
+        ui.column(align: "center", width: "fill", gap: 18) {
+            ui.text(clock(elapsed()), size: 60, mono: true)
+            ui.button(running ? "Stop" : "Start", startOrStop, danger: running)
+            ui.button(running ? "Lap" : "Reset", lapOrReset, kind: "tinted")
+        }
+        ui.section("Laps") {
+            for i, lap in laps { ui.item("Lap ${i + 1}", key: "${i}", value: clock(i == 0 ? lap : lap - laps[i - 1])) }
+        }
+    }
+})

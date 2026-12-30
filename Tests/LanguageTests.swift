@@ -54,7 +54,7 @@ final class LanguageTests: XCTestCase {
         fails("let a = 1\na = 2", "cannot change")
         fails("print(nope)", "Unknown name 'nope'")
         fails("fn f() { f() }\nf()", "StackOverflow")
-        fails("http.get(\"x\")", "Add 'use http'")
+        fails("print(http)", "Add 'use http'")
         fails("use http\nhttp.gte(\"x\")", "has no 'gte'")
         fails("use nothing", "no API called")
         fails("let s = \"abc", "never closed")
@@ -124,7 +124,7 @@ final class LanguageTests: XCTestCase {
             XCTAssertEqual(Repair.fix(s).source, s, f)
         }
         let ui = Repair.fix("use ui, random\nview Main() {\n    ui.screen(\"A\") { ui.label(\"hi\"); ui.buton(\"x\", fn() { popups.alert(\"y\") }) }\n}")
-        XCTAssertNil(ui.error); XCTAssertTrue(ui.source.contains("ui.run(Main)")); XCTAssertTrue(ui.source.contains("use popups, ui")); XCTAssertTrue(ui.source.contains("ui.button("))
+        XCTAssertNil(ui.error); XCTAssertTrue(ui.source.contains("ui.run(Main)")); XCTAssertTrue(ui.source.contains("popups.alert")); XCTAssertTrue(ui.source.contains("ui.button("))
         XCTAssertNotNil(Repair.fix("let = = 5").error)
     }
     func testRunawayCodeCanBeStopped() throws {

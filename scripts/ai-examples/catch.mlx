@@ -1,0 +1,41 @@
+use ui, popups, system, files, http, gfx, notifications
+
+let width = 320
+let height = 400
+var x = 160
+var star = {x: 100, y: 0}
+var score = 0
+var over = false
+
+fn restart() {
+    star = {x: 100, y: 0}
+    score = 0
+    over = false
+}
+
+gfx.loop(60, fn(dt) {
+    if over { return }
+    star.y += (150 + score * 15) * dt
+    if star.y > height - 30 {
+        if math.abs(star.x - x) < 40 {
+            score += 1
+            system.haptic("light")
+            star = {x: random.int(20, width - 20), y: 0}
+        } else {
+            over = true
+        }
+    }
+})
+
+ui.run(view() {
+    ui.screen("Catch the star") {
+        ui.text("Score ${score}", size: 22, weight: "bold")
+        gfx.canvas(width, height, onTouch: fn(e) { x = e.x }, draw: fn(c) {
+            gfx.clear("#101030")
+            gfx.circle(star.x, star.y, 10, "yellow")
+            gfx.rect(x - 35, height - 20, 70, 10, "accent", radius: 5)
+            if over { gfx.text("Game over", width / 2, height / 2, "white", size: 30, align: "center") }
+        })
+        if over { ui.button("Play again", restart) }
+    }
+})

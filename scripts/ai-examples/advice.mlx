@@ -1,0 +1,33 @@
+use ui, popups, system, files, http, gfx, notifications
+
+var advice = null
+var problem = null
+
+fn load() {
+    advice = null
+    problem = null
+    http.fetch("https://api.adviceslip.com/advice", {}, fn(reply, failure) {
+        if failure != null {
+            problem = failure
+        } else if !reply.ok {
+            problem = "The site answered ${reply.status}"
+        } else {
+            advice = json.parse(reply.body).slip.advice
+        }
+    })
+}
+
+load()
+
+ui.run(view() {
+    ui.screen("Advice") {
+        if problem != null {
+            ui.text(problem, color: "red")
+        } else if advice == null {
+            ui.spinner()
+        } else {
+            ui.card { ui.text(advice, size: 22) }
+        }
+        ui.button("Another", load)
+    }
+})

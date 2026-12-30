@@ -65,6 +65,7 @@
 | `apps.runSource(source, name?, onOutput?, onExit?)` | `apps.manage` | Runs text as a direct program, after warning the user. |
 | `apps.running()` | `apps.manage` | Running programs. |
 | `apps.switcher()` | `apps.manage` | Shows the app switcher. |
+| `apps.tryOut(source)` | `apps.manage` | Runs code out of sight for a few seconds, without internet or real files, and presses everything. Returns a list of what went wrong. |
 | `apps.uses(source)` | `system.info` | The capabilities some code would need. |
 
 ## App Installation — `installer`
@@ -372,6 +373,7 @@
 | `time.format(ms, pattern)` | – | Formats a time, as in `time.format(t, "HH:mm")`. |
 | `time.make(year, month, day, hour?, minute?, second?)` | – | Milliseconds for a calendar date. |
 | `time.now()` | – | Milliseconds since 1970. |
+| `time.parse(text, pattern)` | – | Reads a time written in a pattern, as in `time.parse("18:30", "HH:mm")`. A time without a date is today. Returns null if the text does not fit. |
 | `time.parts(ms, zone?)` | – | Year, month, day, weekday (1 is Sunday), hour, minute, second and millisecond, optionally in another time zone. |
 
 ## Built in — `random`

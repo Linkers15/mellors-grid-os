@@ -1,0 +1,39 @@
+use ui, popups, system, files, http, gfx, notifications
+
+var lines = []
+var color = "red"
+var size = 6
+let colors = ["red", "orange", "yellow", "green", "blue", "purple", "black"]
+
+fn touch(e) {
+    if e.type == "down" { lines.push({color: color, size: size, points: []}) }
+    if lines.length > 0 { lines.last.points.push({x: e.x, y: e.y}) }
+}
+
+fn undo() { if lines.length > 0 { lines.pop() } }
+
+fn clear() { if popups.confirm("Clear the drawing?") { lines = [] } }
+
+ui.run(view() {
+    ui.screen("Draw", scroll: false) {
+        ui.column(align: "center", width: "fill", gap: 14, padding: 14) {
+            gfx.canvas(340, 420, onTouch: touch, draw: fn(c) {
+                gfx.clear("white")
+                for line in lines {
+                    for i, p in line.points {
+                        if i > 0 { gfx.line(line.points[i - 1].x, line.points[i - 1].y, p.x, p.y, line.color, width: line.size) }
+                        gfx.circle(p.x, p.y, line.size / 2, line.color)
+                    }
+                }
+            })
+            ui.row(gap: 8) {
+                for name in colors { ui.stack(key: name, width: 36, height: 36, radius: 18, bg: name, border: name == color ? "text" : "gray", onTap: fn() { color = name }) { } }
+            }
+            ui.slider(size, fn(v) { size = v }, min: 2, max: 30, step: 1)
+            ui.row(gap: 8) {
+                ui.button("Undo", undo, kind: "tinted")
+                ui.button("Clear", clear, danger: true, kind: "tinted")
+            }
+        }
+    }
+})

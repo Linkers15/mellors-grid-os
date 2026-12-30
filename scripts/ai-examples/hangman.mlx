@@ -1,0 +1,38 @@
+use ui, popups, system, files, http, gfx, notifications
+
+let words = ["planet", "guitar", "window", "castle", "rocket", "garden", "monkey", "silver"]
+var word = random.pick(words)
+var guessed = []
+let most = 7
+
+fn restart() {
+    word = random.pick(words)
+    guessed = []
+}
+
+fn wrong() => guessed.filter(fn(l) => !word.contains(l)).length
+
+fn won() => word.chars().every(fn(l) => guessed.contains(l))
+
+fn guess(letter) {
+    if guessed.contains(letter) || won() || wrong() >= most { return }
+    guessed.push(letter)
+    system.haptic(word.contains(letter) ? "success" : "error")
+}
+
+ui.run(view() {
+    ui.screen("Hangman") {
+        ui.text("❤️".repeat(most - wrong()), size: 24)
+        ui.text(word.chars().map(fn(l) => guessed.contains(l) ? l.upper() : "_").join(" "), size: 38, weight: "bold", mono: true)
+        if won() || wrong() >= most {
+            ui.text(won() ? "You got it!" : "It was ${word}", size: 24, weight: "bold")
+            ui.button("New word", restart)
+        } else {
+            ui.grid(7, gap: 6) {
+                for letter in "abcdefghijklmnopqrstuvwxyz".chars() {
+                    ui.stack(key: letter, width: "fill", height: 44, radius: 8, bg: !guessed.contains(letter) ? "card" : word.contains(letter) ? "green" : "red", onTap: fn() { guess(letter) }) { ui.text(letter.upper(), weight: "bold") }
+                }
+            }
+        }
+    }
+})

@@ -1,0 +1,53 @@
+use ui, popups, system, files, http, gfx, notifications
+
+var options = files.exists("options.json") ? json.parse(files.read("options.json")) : ["Pizza", "Pasta", "Salad"]
+var text = ""
+var shown = null
+var turns = 0
+
+fn save() { files.write("options.json", json.stringify(options)) }
+
+fn add() {
+    if text.trim() == "" { return }
+    options.push(text.trim())
+    text = ""
+    save()
+}
+
+fn remove(i) {
+    options.removeAt(i)
+    save()
+}
+
+fn spin() {
+    if options.length < 2 {
+        popups.alert("Add at least two options")
+        return
+    }
+    turns = 20
+    step()
+}
+
+fn step() {
+    shown = random.pick(options)
+    turns -= 1
+    if turns > 0 { system.after(50 + (20 - turns) * 12, step) } else { system.haptic("success") }
+}
+
+ui.run(view() {
+    ui.screen("Decide for me") {
+        ui.card(width: "fill") {
+            ui.text(shown ?? "?", size: 40, weight: "bold", color: turns > 0 ? "muted" : "accent")
+        }
+        ui.button("Spin", spin, width: "fill", disabled: turns > 0)
+        ui.row(gap: 8) {
+            ui.input(text, fn(v) { text = v }, placeholder: "New option", onSubmit: add)
+            ui.button("Add", add)
+        }
+        ui.section("Options") {
+            for i, option in options {
+                ui.item(option, key: "${i}") { ui.button("", fn() { remove(i) }, symbol: "trash", kind: "plain") }
+            }
+        }
+    }
+})

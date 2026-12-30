@@ -1,0 +1,64 @@
+use ui, popups, system, files, http, gfx, notifications
+
+var entries = files.exists("entries.json") ? json.parse(files.read("entries.json")) : []
+var amount = ""
+var note = ""
+var kind = "Food"
+var goal = files.exists("goal.txt") ? num(files.read("goal.txt"), 100) : 100
+
+fn save() { files.write("entries.json", json.stringify(entries)) }
+
+fn add() {
+    if num(amount, 0) <= 0 {
+        popups.alert("Type an amount first")
+        return
+    }
+    entries.push({amount: num(amount, 0), note: note.trim(), kind: kind, time: time.now()})
+    amount = ""
+    note = ""
+    save()
+}
+
+fn remove(entry) {
+    if popups.confirm("Delete this entry?") {
+        entries.remove(entry)
+        save()
+    }
+}
+
+fn changeGoal() {
+    let answer = popups.prompt("New goal")
+    if answer == null { return }
+    goal = num(answer, goal)
+    files.write("goal.txt", str(goal))
+}
+
+ui.run(view() {
+    ui.screen("Spending") {
+        let total = entries.map(fn(e) => e.amount).sum()
+        ui.card {
+            ui.text("$${total.fixed(2)} of $${goal.fixed(2)}", size: 28, weight: "bold", color: total > goal ? "red" : "text")
+            ui.progress(math.min(1, total / math.max(1, goal)))
+            ui.button("Change goal", changeGoal, kind: "tinted")
+        }
+        ui.section("New entry") {
+            ui.input(amount, fn(v) { amount = v }, placeholder: "Amount", keyboard: "number")
+            ui.input(note, fn(v) { note = v }, placeholder: "What for?")
+            ui.picker(kind, ["Food", "Travel", "Fun", "Other"], fn(v) { kind = v }, style: "segments")
+        }
+        ui.button("Add", add, width: "fill")
+        for name in ["Food", "Travel", "Fun", "Other"] {
+            let part = entries.filter(fn(e) => e.kind == name).map(fn(e) => e.amount).sum()
+            if part > 0 { ui.text("${name}: $${part.fixed(2)}", color: "muted") }
+        }
+        if entries.length == 0 {
+            ui.empty("tray", "Nothing yet")
+        } else {
+            ui.section("History") {
+                for i, entry in entries.reverse() {
+                    ui.item("$${entry.amount.fixed(2)}", fn() { remove(entry) }, key: "${i}", subtitle: "${entry.note} ${time.date(entry.time)}", value: entry.kind)
+                }
+            }
+        }
+    }
+})

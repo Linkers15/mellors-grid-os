@@ -1,0 +1,29 @@
+use ui, popups, system, files, http, gfx, notifications
+
+let codes = {a: ".-", b: "-...", c: "-.-.", d: "-..", e: ".", f: "..-.", g: "--.", h: "....", i: "..", j: ".---", k: "-.-", l: ".-..", m: "--", n: "-.", o: "---", p: ".--.", q: "--.-", r: ".-.", s: "...", t: "-", u: "..-", v: "...-", w: ".--", x: "-..-", y: "-.--", z: "--.."}
+var text = ""
+var mode = "To Morse"
+
+fn toMorse(words) {
+    return words.lower().trim().split(" ").map(fn(word) => word.chars().map(fn(c) => codes[c] ?? "?").join(" ")).join(" / ")
+}
+
+fn letter(code) {
+    for name, value in codes { if value == code { return name } }
+    return code == "" ? "" : "?"
+}
+
+fn toText(morse) {
+    return morse.trim().split("/").map(fn(word) => word.trim().split(" ").map(letter).join("")).join(" ")
+}
+
+ui.run(view() {
+    ui.screen("Morse code") {
+        ui.picker(mode, ["To Morse", "To text"], fn(v) { mode = v; text = "" }, style: "segments")
+        ui.editor(text, fn(v) { text = v }, height: 110, placeholder: mode == "To Morse" ? "Type words" : "Type dots and dashes, with a space between letters and / between words")
+        ui.card(width: "fill") {
+            ui.text(text == "" ? "The result shows here" : mode == "To Morse" ? toMorse(text) : toText(text), size: 24, mono: true)
+        }
+        ui.button("Clear", fn() { text = "" }, kind: "tinted")
+    }
+})

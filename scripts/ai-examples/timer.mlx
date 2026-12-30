@@ -1,0 +1,57 @@
+use ui, popups, system, files, http, gfx, notifications
+
+let work = 25 * 60
+let rest = 5 * 60
+var left = work
+var working = true
+var finished = files.exists("finished.txt") ? num(files.read("finished.txt"), 0) : 0
+var ticking = null
+
+fn stop() {
+    system.cancel(ticking)
+    ticking = null
+}
+
+fn nextPart() {
+    if working {
+        finished += 1
+        files.write("finished.txt", str(finished))
+    }
+    working = !working
+    left = working ? work : rest
+    system.haptic("success")
+    notifications.post(working ? "Back to work" : "Time for a break")
+}
+
+fn tick() {
+    left -= 1
+    if left <= 0 { nextPart() }
+}
+
+fn startOrPause() {
+    if ticking == null { ticking = system.every(1000, tick) } else { stop() }
+}
+
+fn reset() {
+    stop()
+    working = true
+    left = work
+}
+
+fn clock(seconds) {
+    let rest = seconds % 60
+    return "${math.floor(seconds / 60)}:${rest < 10 ? "0" : ""}${rest}"
+}
+
+ui.run(view() {
+    ui.screen("Focus") {
+        ui.column(align: "center", width: "fill", gap: 18) {
+            ui.text(working ? "Work" : "Break", size: 24, color: working ? "red" : "green", weight: "bold")
+            ui.text(clock(left), size: 72, mono: true)
+            ui.progress(1 - left / (working ? work : rest))
+            ui.button(ticking == null ? "Start" : "Pause", startOrPause)
+            ui.button("Reset", reset, kind: "tinted")
+            ui.text("${finished} sessions finished")
+        }
+    }
+})

@@ -1,0 +1,62 @@
+use ui, popups, system, files, http, gfx, notifications
+
+var people = files.exists("people.json") ? json.parse(files.read("people.json")) : []
+var name = ""
+
+fn save() { files.write("people.json", json.stringify(people)) }
+
+fn addPerson() {
+    if name.trim() == "" { return }
+    people.push({name: name.trim(), points: 0, jobs: []})
+    name = ""
+    save()
+}
+
+fn addJob(person) {
+    let job = popups.prompt("What did ${person.name} do?")
+    if job == null || job.trim() == "" { return }
+    let points = popups.prompt("How many points?")
+    if points == null { return }
+    person.jobs.push({title: job.trim(), points: num(points, 0)})
+    person.points += num(points, 0)
+    save()
+}
+
+fn removePerson(person) {
+    if popups.confirm("Remove ${person.name}?") {
+        people.remove(person)
+        save()
+        ui.pop()
+    }
+}
+
+fn open(person) {
+    ui.push(view() {
+        ui.screen(person.name) {
+            ui.text("${person.points} points", size: 34, weight: "bold")
+            ui.button("Add points", fn() { addJob(person) }, symbol: "plus")
+            ui.section("Done so far") {
+                for i, job in person.jobs { ui.item(job.title, key: "${i}", value: "${job.points}") }
+            }
+            ui.button("Remove", fn() { removePerson(person) }, danger: true, kind: "tinted")
+        }
+    })
+}
+
+ui.run(view() {
+    ui.screen("Points") {
+        ui.row(gap: 8) {
+            ui.input(name, fn(v) { name = v }, placeholder: "Name", onSubmit: addPerson)
+            ui.button("Add", addPerson)
+        }
+        if people.length == 0 {
+            ui.empty("person.2", "Add the first person")
+        } else {
+            ui.section("Who has the most?") {
+                for i, person in people.sort(fn(p) => 0 - p.points) {
+                    ui.item("${i + 1}. ${person.name}", fn() { open(person) }, key: "${i}", value: "${person.points} points")
+                }
+            }
+        }
+    }
+})

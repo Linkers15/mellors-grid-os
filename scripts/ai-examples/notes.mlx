@@ -1,0 +1,58 @@
+use ui, popups, system, files, http, gfx, notifications
+
+var notes = files.exists("notes.json") ? json.parse(files.read("notes.json")) : []
+var text = ""
+var search = ""
+
+fn save() { files.write("notes.json", json.stringify(notes)) }
+
+fn add() {
+    if text.trim() == "" { return }
+    notes.push({title: text.trim(), body: "", done: false})
+    text = ""
+    save()
+}
+
+fn remove(note) {
+    if popups.confirm("Delete ${note.title}?") {
+        notes.remove(note)
+        save()
+        ui.pop()
+    }
+}
+
+fn open(note) {
+    ui.push(view() {
+        ui.screen(note.title) {
+            ui.editor(note.body, fn(v) {
+                note.body = v
+                save()
+            })
+            ui.toggle(note.done, fn(v) {
+                note.done = v
+                save()
+            }, label: "Done")
+            ui.button("Delete", fn() { remove(note) }, danger: true)
+        }
+    })
+}
+
+ui.run(view() {
+    ui.screen("Notes") {
+        ui.row(gap: 8) {
+            ui.input(text, fn(v) { text = v }, placeholder: "New note", onSubmit: add)
+            ui.button("Add", add)
+        }
+        ui.input(search, fn(v) { search = v }, placeholder: "Search")
+        let found = notes.filter(fn(n) => n.title.lower().contains(search.lower()))
+        if found.length == 0 {
+            ui.empty("note.text", "No notes")
+        } else {
+            ui.section("${found.length} notes") {
+                for i, note in found {
+                    ui.item(note.title, fn() { open(note) }, key: "${i}", symbol: note.done ? "checkmark.circle.fill" : "circle")
+                }
+            }
+        }
+    }
+})
